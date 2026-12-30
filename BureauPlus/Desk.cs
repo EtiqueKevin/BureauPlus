@@ -147,7 +147,7 @@ public partial class Desk : Window
             w.EnableRaisingEvents = true; watchers.Add(w);
         }
     }
-    static readonly string Explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+    public static readonly string Explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
     static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
     public void Sync()
     {
@@ -530,6 +530,7 @@ public partial class Desk : Window
     }
 
     // ---------- Actions ----------
+    public void Play(Item i) => Start(i);
     void Launch(Item i)
     {
         if (i.IsGroup) { ShowPopup(i); return; }

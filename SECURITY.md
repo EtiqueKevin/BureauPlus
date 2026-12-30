@@ -6,7 +6,7 @@ Résumé de l'audit du 30 décembre 2026 : relecture du code par son auteur (ass
 
 - Elle tourne avec les droits de l'utilisateur, sans élévation, sans service et sans télémétrie.
 - Elle n'utilise aucun paquet NuGet tiers.
-- Internet n'est contacté que pour les widgets configurés : `api.github.com`, `open-meteo.com`, et les liens iCal ou RSS choisis.
+- Internet n'est contacté que pour les widgets configurés : `api.github.com`, `open-meteo.com`, les services publics d'Epic Games (jeux gratuits) et de Steam (promos, joueurs en ligne), et les liens iCal ou RSS choisis. Aucun compte ni jeton n'est envoyé à Epic ou Steam. Le widget « Joueurs en ligne » indique à Steam les identifiants des jeux récents affichés.
 - Le jeton GitHub, le lien d'agenda et les réglages de connexion sont chiffrés par Windows (DPAPI, compte courant) dans `secrets.dat`. Ils ne sont copiés ni dans les bureaux sauvegardés ni dans les thèmes exportés.
 - Les requêtes sont en HTTPS seulement, limitées à 4 Mo et une quinzaine de secondes, sans cookies. Le jeton n'est envoyé qu'à `api.github.com` et ne suit aucune redirection.
 - Les flux XML sont lus sans DTD ni ressource externe. Un lien reçu d'Internet ne s'ouvre que s'il est en http(s).

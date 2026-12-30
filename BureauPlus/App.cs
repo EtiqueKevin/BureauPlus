@@ -65,6 +65,7 @@ public class App : Application
         if (settings == null) { settings = new SettingsWindow(); settings.Closed += (_, _) => settings = null; settings.Show(); }
         settings.Go(page); if (settings.WindowState == WindowState.Minimized) settings.WindowState = WindowState.Normal; settings.Activate();
     }
+    public static void Notify(string title, string text) { System.Media.SystemSounds.Exclamation.Play(); tray?.ShowBalloonTip(8000, title, text, WF.ToolTipIcon.Info); }
     public static void SettingsRefresh() => settings?.Reload();
     static void Relaunch() { Store.SaveNow(); Process.Start(new ProcessStartInfo(Environment.ProcessPath, "--relance") { UseShellExecute = false }); End(); }
     public static void Quit() { Store.SaveNow(); End(); }

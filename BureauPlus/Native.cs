@@ -19,6 +19,10 @@ static class Native
     [DllImport("user32", CharSet = CharSet.Unicode)] public static extern int RegisterWindowMessage(string s);
     [DllImport("user32")] public static extern bool RegisterHotKey(IntPtr h, int id, uint mod, uint vk);
     [DllImport("user32")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32")] public static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32")] public static extern bool ShowWindow(IntPtr h, int cmd);
+    [DllImport("user32")] public static extern bool IsIconic(IntPtr h);
+    [DllImport("user32")] public static extern bool LockWorkStation();
     [DllImport("kernel32")] public static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
     [StructLayout(LayoutKind.Sequential)] public struct MEMORYSTATUS { public uint len, load; public ulong total, avail, tp, ap, tv, av, ae; }
     [DllImport("kernel32")] public static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUS m);

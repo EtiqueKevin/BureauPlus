@@ -3,12 +3,13 @@ using System.Text.Json;
 namespace BureauPlus;
 
 /// Contenu des widgets.
-public static class Cards
+public static partial class Cards
 {
     public static readonly (string kind, string name, string glyph, double h)[] Kinds =
     {
-        ("clock", "Horloge", "\uE823", 0), ("note", "Note", "\uE70B", 0), ("media", "Musique", "\uE8D6", 142), ("weather", "Météo", "\uE706", 206), ("github", "GitHub", "\uE943", 330), ("agenda", "Agenda", "\uE787", 400),
-        ("steam", "Derniers jeux", "\uE7FC", 292), ("system", "Système", "\uE9D9", 208), ("todo", "À faire", "\uE73A", 250), ("countdown", "Compte à rebours", "\uE916", 128), ("news", "Actualités", "\uE8A1", 320)
+        ("clock", "Horloge", "\uE823", 0), ("note", "Note", "\uE70B", 0), ("media", "Musique", "\uE8D6", 158), ("weather", "Météo", "\uE706", 206), ("github", "GitHub", "\uE943", 330), ("agenda", "Agenda", "\uE787", 400),
+        ("steam", "Derniers jeux", "\uE7FC", 292), ("system", "Système", "\uE9D9", 208), ("todo", "À faire", "\uE73A", 250), ("countdown", "Compte à rebours", "\uE787", 128), ("news", "Actualités", "\uE8A1", 320), ("volume", "Volume", "\uE767", 230), ("epic", "Jeux gratuits Epic", "\uE8EC", 270), ("deals", "Promos Steam", "\uE8C7", 300), ("players", "Joueurs en ligne", "\uE716", 236),
+        ("lucky", "À quoi je joue ?", "\uE9CE", 210), ("timer", "Minuteur", "\uE916", 172), ("photo", "Cadre photo", "\uEB9F", 250), ("power", "Alimentation", "\uE7E8", 118)
     };
     public const double W = 320; static readonly CultureInfo Fr = new("fr-FR"); static readonly Brush Soft = Look.B("#A8FFFFFF"), Line = Look.B("#1EFFFFFF");
     public static string NameOf(string kind) => Kinds.FirstOrDefault(k => k.kind == kind).name ?? "Widget";
@@ -46,6 +47,8 @@ public static class Cards
         {
             case "media": Media(card, body, head); break; case "weather": Weather(card, body); break; case "github": Git(card, body, extra); break; case "agenda": Agenda(card, body, extra); break; case "steam": SteamCard(card, body); break;
             case "system": Sys(card, body); break; case "todo": Todo(it, body, extra); break; case "countdown": Countdown(it, body, extra); break; case "news": News(card, body, extra); break;
+            case "volume": Volume(card, body); break; case "epic": Epic(card, body); break; case "deals": Deals(card, body); break; case "players": Players(card, body); break; case "lucky": Lucky(body); break;
+            case "timer": Minuter(it, card, body); break; case "photo": Photo(it, card, body, extra); break; case "power": Power(body); break;
         }
         return card;
     }
@@ -54,10 +57,11 @@ public static class Cards
     static void Media(FrameworkElement c, ContentControl body, FrameworkElement head)
     {
         var f = Feeds.Media; var art = new Border { Width = 82, Height = 82, CornerRadius = new(12), Background = Line, Margin = new(0, 0, 14, 0) }; var title = T("", 15, true); var artist = T("", 12.5, false, Soft); var play = Look.Glyph("\uE768", 18, Brushes.White); var fill = new Border { Height = 3, CornerRadius = new(1.5), Background = Accent, HorizontalAlignment = HorizontalAlignment.Left };
-        var btns = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(-6, 2, 0, 0), Children = { Icon("\uE892", 14, () => f.Do("prev"), "Précédent"), Flat(play, () => f.Do("play"), "Lecture / pause"), Icon("\uE893", 14, () => f.Do("next"), "Suivant") } };
-        var right = new StackPanel { VerticalAlignment = VerticalAlignment.Top, Children = { title, artist, btns, new Grid { Children = { new Border { Height = 3, CornerRadius = new(1.5), Background = Line }, fill } } } }; DockPanel.SetDock(art, Dock.Left); var d = new DockPanel { VerticalAlignment = VerticalAlignment.Top, Children = { art, right } };
+        var btns = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(-6, 2, 0, 0), Children = { Icon("\uE892", 14, () => f.Do("prev"), "Précédent"), Flat(play, () => f.Do("play"), "Lecture / pause"), Icon("\uE893", 14, () => f.Do("next"), "Suivant"), Icon("\uE8A7", 14, f.Open, "Ouvrir l'application") } };
+        var bar = new Grid { Height = 15, Background = Brushes.Transparent, Children = { new Border { Height = 3, CornerRadius = new(1.5), Background = Line }, fill } }; Button seek = null; seek = Flat(bar, () => f.Seek(Mouse.GetPosition(bar).X / Math.Max(1, bar.ActualWidth)), "Avancer ou reculer dans le morceau", 0); var at = T("", 11, false, Soft); at.HorizontalAlignment = HorizontalAlignment.Right;
+        var right = new StackPanel { VerticalAlignment = VerticalAlignment.Top, Children = { title, artist, btns, seek, at } }; DockPanel.SetDock(art, Dock.Left); var d = new DockPanel { VerticalAlignment = VerticalAlignment.Top, Children = { art, right } };
         head.Visibility = Visibility.Collapsed; body.Margin = new(0, 14, 0, 0);
-        f.Attach(c, () => { if (f.Track == null) { body.Content = Empty(f.Error ?? "Rien en cours. Lance Spotify, Deezer ou une vidéo."); return; } body.Content = d; title.Text = f.Track; artist.Text = string.IsNullOrEmpty(f.Artist) ? f.App : f.Artist + "  ·  " + f.App; play.Text = f.Playing ? "\uE769" : "\uE768"; art.Background = f.Art == null ? Line : new ImageBrush(f.Art) { Stretch = Stretch.UniformToFill }; fill.Width = 190 * f.Progress; });
+        f.Attach(c, () => { if (f.Track == null) { body.Content = Empty(f.Error ?? "Rien en cours. Lance Spotify, Deezer ou une vidéo."); return; } body.Content = d; title.Text = f.Track; artist.Text = string.IsNullOrEmpty(f.Artist) ? f.App : f.Artist + "  ·  " + f.App; play.Text = f.Playing ? "\uE769" : "\uE768"; art.Background = f.Art == null ? Line : new ImageBrush(f.Art) { Stretch = Stretch.UniformToFill }; fill.Width = 190 * f.Progress; at.Text = f.Length <= 0 ? "" : $"{Min(f.Progress * f.Length)} / {Min(f.Length)}"; }); static string Min(double s) => $"{(int)s / 60}:{(int)s % 60:00}";
     }
     static void Weather(FrameworkElement c, ContentControl body)
     {

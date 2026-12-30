@@ -40,7 +40,7 @@ On change d'affichage avec le premier bouton de la barre, ou par clic droit > **
 
 ## Widgets et connexions
 
-Horloge, note, musique en cours (Spotify, Deezer, navigateur), météo, GitHub, agenda, derniers jeux Steam, système, tâches, compte à rebours, actualités RSS. Les connexions se règlent dans **Personnaliser > Widgets** :
+Horloge, note, musique en cours (Spotify, Deezer, navigateur), météo, GitHub, agenda, derniers jeux Steam, système, tâches, compte à rebours, actualités RSS, volume par application, jeux gratuits Epic, promos Steam, joueurs en ligne, « À quoi je joue ? », minuteur, cadre photo, alimentation du PC. Les connexions se règlent dans **Personnaliser > Widgets** :
 
 - **GitHub** : un jeton d'accès *fine-grained* en lecture seule (Pull requests, Commit statuses) montre les pull requests à relire, les siennes et l'état des tests. Sans jeton, un simple pseudo montre les pull requests publiques.
 - **Agenda** : le lien iCal secret de Google Agenda, Outlook ou iCloud.

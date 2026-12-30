@@ -30,7 +30,7 @@ public class DockBar : Node
             foreach (var t in new[] { time, date }) { t.Foreground = Brushes.White; t.HorizontalAlignment = HorizontalAlignment.Center; clock.Children.Add(t); } right.Children.Add(clock);
         }
         double Wide(Panel p, double more) { p.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); return p.DesiredSize.Width + more; }
-        double lw = Wide(left, Has("Musique") ? 260 : 0), rw = Wide(right, 30), sides = lw + rw; cell = Math.Clamp((maxW - sides - 90) / Math.Max(1, n), 24, s + 14); double art = Math.Min(s, cell * .78);
+        double lw = Wide(left, Has("Musique") ? 320 : 0), rw = Wide(right, 30), sides = lw + rw; cell = Math.Clamp((maxW - sides - 90) / Math.Max(1, n), 24, s + 14); double art = Math.Min(s, cell * .78);
         // Raccourcis au milieu de l'écran si la place le permet, sinon au milieu de l'espace restant.
         GridLength edgeW = Math.Max(lw, rw) * 2 + cell * n + 90 < maxW ? new(1, GridUnitType.Star) : GridLength.Auto, midW = edgeW.IsAuto ? new(1, GridUnitType.Star) : GridLength.Auto;
         foreach (var i in list)
@@ -83,10 +83,11 @@ public class DockBar : Node
     }
 
     // ---------- Modules ----------
-    Button Music()
+    /// Un simple cadre et non un bouton : sinon chaque clic sur ses boutons compterait aussi comme un clic sur l'ensemble.
+    FrameworkElement Music()
     {
         var f = Feeds.Media; double a = Math.Min(38, S - 4); var art = new Border { Width = a, Height = a, CornerRadius = new(8), Margin = new(0, 0, 10, 0) }; var t = Cards.T("", 12.5, true); var r = Cards.T("", 11, false, Look.B("#A8FFFFFF")); var play = Look.Glyph("", 16, Brushes.White); t.MaxWidth = r.MaxWidth = 130;
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Children = { art, new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { t, r } }, Cards.Flat(play, () => f.Do("play"), "Lecture / pause"), Cards.Flat(Look.Glyph("\uE893", 13, Brushes.White), () => f.Do("next"), "Suivant") } }; var b = Mod(row, Desk.I.TogglePanel, "Musique"); b.Padding = new(4);
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Children = { art, new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { t, r } }, Cards.Flat(Look.Glyph("\uE892", 13, Brushes.White), () => f.Do("prev"), "Précédent"), Cards.Flat(play, () => f.Do("play"), "Lecture / pause"), Cards.Flat(Look.Glyph("\uE893", 13, Brushes.White), () => f.Do("next"), "Suivant"), Cards.Flat(Look.Glyph("\uE8A7", 13, Brushes.White), f.Open, "Ouvrir l'application") } }; var b = new Border { Child = row, Padding = new(4), VerticalAlignment = VerticalAlignment.Center };
         f.Attach(b, () => { b.Visibility = f.Track == null ? Visibility.Collapsed : Visibility.Visible; if (f.Track == null) return; t.Text = f.Track; r.Text = string.IsNullOrEmpty(f.Artist) ? f.App : f.Artist; play.Text = f.Playing ? "\uE769" : "\uE768"; art.Background = f.Art == null ? Look.B("#30FFFFFF") : new ImageBrush(f.Art) { Stretch = Stretch.UniformToFill }; });
         return b;
     }

@@ -95,6 +95,7 @@ public abstract class Feed
 public static class Feeds
 {
     public static readonly WeatherFeed Weather = new(); public static readonly SystemFeed System = new(); public static readonly MediaFeed Media = new(); public static readonly GitFeed Git = new(); public static readonly AgendaFeed Agenda = new(); public static readonly NewsFeed News = new(); public static readonly SteamFeed Steam = new();
+    public static readonly VolumeFeed Volume = new(); public static readonly EpicFeed Epic = new(); public static readonly DealsFeed Deals = new(); public static readonly PlayersFeed Players = new();
 }
 
 // ---------- Météo : Open-Meteo, gratuit et sans compte ----------
@@ -146,13 +147,13 @@ public class SystemFeed : Feed
 public class MediaFeed : Feed
 {
     public MediaFeed() : base(2) { }
-    GlobalSystemMediaTransportControlsSessionManager mgr; GlobalSystemMediaTransportControlsSession s; string key; public string Track, Artist, App; public bool Playing; public BitmapSource Art; public double Progress;
+    GlobalSystemMediaTransportControlsSessionManager mgr; GlobalSystemMediaTransportControlsSession s; string key; public string Track, Artist, App; public bool Playing; public BitmapSource Art; public double Progress, Length; string id = "";
     protected override async Task Load()
     {
         mgr ??= await GlobalSystemMediaTransportControlsSessionManager.RequestAsync(); s = mgr.GetCurrentSession(); if (s == null) { Track = null; Art = null; key = null; Playing = false; return; }
         var p = await s.TryGetMediaPropertiesAsync(); Track = p.Title; Artist = p.Artist; Playing = s.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
-        var id = s.SourceAppUserModelId ?? ""; App = new[] { "Spotify", "Deezer", "Chrome", "Edge", "Firefox", "VLC", "YouTube" }.FirstOrDefault(a => id.Contains(a, StringComparison.OrdinalIgnoreCase)) ?? "Musique";
-        var t = s.GetTimelineProperties(); double len = (t.EndTime - t.StartTime).TotalSeconds; Progress = len <= 0 ? 0 : Math.Clamp(((t.Position - t.StartTime).TotalSeconds + (Playing ? Math.Clamp((DateTimeOffset.Now - t.LastUpdatedTime).TotalSeconds, 0, len) : 0)) / len, 0, 1);
+        id = s.SourceAppUserModelId ?? ""; App = new[] { "Spotify", "Deezer", "Chrome", "Edge", "Firefox", "VLC", "YouTube" }.FirstOrDefault(a => id.Contains(a, StringComparison.OrdinalIgnoreCase)) ?? "Musique";
+        var t = s.GetTimelineProperties(); double len = Length = (t.EndTime - t.StartTime).TotalSeconds; Progress = len <= 0 ? 0 : Math.Clamp(((t.Position - t.StartTime).TotalSeconds + (Playing ? Math.Clamp((DateTimeOffset.Now - t.LastUpdatedTime).TotalSeconds, 0, len) : 0)) / len, 0, 1);
         var k = Track + "|" + Artist + "|" + (p.Thumbnail != null); if (k == key) return; key = k; Art = null; if (p.Thumbnail == null) return;
         try
         {
@@ -163,8 +164,32 @@ public class MediaFeed : Feed
     }
     public async void Do(string a)
     {
-        try { if (s == null) return; if (a == "play") await s.TryTogglePlayPauseAsync(); else if (a == "next") await s.TrySkipNextAsync(); else await s.TrySkipPreviousAsync(); await Task.Delay(350); } catch { }
+        try { if (s == null) return; if (a == "play") await s.TryTogglePlayPauseAsync(); else if (a == "next") await s.TrySkipNextAsync(); else if (!await s.TrySkipPreviousAsync()) await s.TryChangePlaybackPositionAsync(0); await Task.Delay(350); } catch { }
         Refresh();
+    }
+    public async void Seek(double at)
+    {
+        try { if (s == null) return; var t = s.GetTimelineProperties(); await s.TryChangePlaybackPositionAsync((long)(t.StartTime.Ticks + (t.EndTime - t.StartTime).Ticks * Math.Clamp(at, 0, 1))); await Task.Delay(350); } catch { }
+        Refresh();
+    }
+    /// Ramène l'application qui joue : sa fenêtre si elle existe, sinon (réduite près de l'horloge) en la relançant, ce qui la fait réapparaître.
+    public async void Open()
+    {
+        if (id == "") return; string app = App, key = Path.GetFileNameWithoutExtension(id), aumid = id;
+        var (win, exe) = await Task.Run(() =>
+        {
+            IntPtr w = IntPtr.Zero; string path = null;
+            foreach (var p in System.Diagnostics.Process.GetProcesses()) using (p)
+                try { if (!p.ProcessName.Equals(key, StringComparison.OrdinalIgnoreCase) && !p.ProcessName.Equals(app == "Edge" ? "msedge" : app, StringComparison.OrdinalIgnoreCase)) continue; if (w == IntPtr.Zero) w = p.MainWindowHandle; path ??= p.MainModule?.FileName; } catch { }
+            return (w, path);
+        });
+        if (win != IntPtr.Zero) { if (Native.IsIconic(win)) Native.ShowWindow(win, 9); Native.SetForegroundWindow(win); return; }
+        try
+        {
+            if (exe != null) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) })?.Dispose();
+            else if (Regex.IsMatch(aumid, @"^[\w.!\-]+$")) System.Diagnostics.Process.Start(Desk.Explorer, @"shell:AppsFolder\" + aumid)?.Dispose();
+        }
+        catch { }
     }
 }
 
