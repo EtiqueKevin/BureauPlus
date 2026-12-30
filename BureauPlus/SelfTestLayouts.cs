@@ -1,0 +1,94 @@
+#if SELFTEST
+using System.Text;
+namespace BureauPlus;
+public partial class Desk
+{
+    /// LAYOUT = affichage à tester, ou « logique » pour les parties sans écran. PERF=1 : seulement la fluidité.
+    public async void RunLayoutsTest(string file)
+    {
+        var log = new List<string>(); void T_(string n, bool ok) { log.Add((ok ? "OK    " : "ECHEC ") + n); File.WriteAllLines(file, log); } var which = Environment.GetEnvironmentVariable("LAYOUT") ?? "";
+        void Shot(string n) { UpdateLayout(); var r = new RenderTargetBitmap((int)ActualWidth, (int)ActualHeight, 96, 96, PixelFormats.Pbgra32); r.Render(root); var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(r)); using var f = File.Create(Path.Combine(Path.GetDirectoryName(file), n + ".png")); e.Save(f); }
+        try
+        {
+            Cfg.Version = 2; await Wait(1500); if (which == "logique") { await Logic(T_); T_("terminé", true); App.Quit(); return; }
+            Cfg.Pins = Cfg.Items.Where(i => i.Kind == "file" && !i.Missing && !i.Hidden).Take(8).Select(i => i.Id).ToList(); SetLayout(which); await Wait(3000);
+            T_("affichage " + board?.GetType().Name, board != null && board == Board.Current); Shot("1-repos");
+            if (Environment.GetEnvironmentVariable("PERF") == "1") { await Fluid(log); T_("terminé", true); App.Quit(); return; }
+            var files = Cfg.Items.Where(i => i.Kind == "file" && !i.Hidden && !i.Missing).ToList();
+            var seen = new HashSet<string>(); foreach (var g in Board.Groups) { Go(g); await Wait(900); foreach (var t in board.Tiles()) seen.Add(t.It.Id); }
+            T_($"toutes les icônes accessibles ({seen.Count}/{files.Count})", files.All(f => seen.Contains(f.Id)));
+            await Wait(500); Shot("2-dernier"); Go(Board.Groups[1]); await Wait(1500); Shot("3-deuxieme"); T_("groupe ouvert = " + Board.Groups[1].Label, board.OpenId == Board.Groups[1].Id);
+            var off = board.Tiles().Where(t => { var p = t.TranslatePoint(new(t.Width / 2, t.Height / 2), root); return p.X < 0 || p.Y < 0 || p.X > ActualWidth || p.Y > ActualHeight; }).ToList(); T_($"icônes dans l'écran ({off.Count} dehors)", off.Count == 0 || which == "Console");
+            // déplacer une icône vers un autre groupe, puis vers la barre, puis annuler
+            board.Collapse(); await Wait(900); var src = board.Tiles().First(t => !board.Dock.Tiles.Contains(t)); var it = src.It; var from = it.Parent; var node = Find<GroupNode>(board).FirstOrDefault(n => n.It != null && n.It.Id != from && n is not Stage && Hit(n) != null);
+            if (node == null) T_("cible trouvée", false); else { var to = node.It.Id; await DragTo(Center(src.Art), Hit(node).Value); T_("glisser vers un autre groupe", it.Parent == to); Undo(); await Wait(500); T_("annuler", Store.Find(it.Id).Parent == from); }
+            int pins = Cfg.Pins.Count; var np = board.Tiles().FirstOrDefault(t => !Cfg.Pins.Contains(t.It.Id)); if (np != null) { await DragTo(Center(np.Art), Center(board.Dock)); T_("glisser vers la barre", Cfg.Pins.Count == pins + 1); }
+            T_("molette et flèches", new[] { (1, 0), (-1, 0), (0, 1), (0, -1) }.All(d => { board.Nav(d.Item1, d.Item2); return true; })); await Wait(800);
+            for (int k = 0; k < 4; k++) board.Rotate(); await Wait(900);
+            // un seul groupe, dix groupes, groupe vide
+            Store.PushUndo(); foreach (var g in Board.Groups.Skip(1).ToList()) g.Hidden = true; Rebuild(); await Wait(700); T_("un seul groupe", board != null); Shot("4-un"); Undo(); await Wait(300);
+            while (Board.Groups.Count < Board.Max) AddSection("Groupe " + Board.Groups.Count); await Wait(1500); T_("dix groupes dont des vides", Board.Groups.Count == 10); Shot("5-dix"); while (Board.Groups.Any(g => g.Label.StartsWith("Groupe "))) RemoveSection(Board.Groups.First(g => g.Label.StartsWith("Groupe ")));
+            // barre et panneau
+            Links.Place("Paris, FR", 48.85, 2.35); Secrets.Set("github-user", "octocat"); Secrets.Set("rss", "https://github.blog/feed/");
+            foreach (var k in new[] { "media", "weather", "github", "agenda", "steam", "system", "todo", "countdown", "news", "clock" }) AddWidget(k, new(50, 50)); Cfg.DockModules = DockBar.AllModules.ToList(); Cfg.DockStyle = "Îlots"; Cfg.PanelPinned = true; Rebuild(); await Wait(3500); Shot("6-ilots-panneau"); T_("panneau épinglé", panel != null && panel.Children.Count > 0);
+            Cfg.PanelPinned = false; panelOpen = false; Cfg.DockStyle = "Pleine largeur"; Cfg.DockTop = true; Cfg.IconStyle = "Liste"; Cfg.Ambience = "Poussière d'étoiles"; Rebuild(); await Wait(2000); Go(Board.Groups[0]); await Wait(1500); Shot("7-haut-liste");
+            Cfg.DockTop = false; Cfg.DockStyle = "Pilule"; Cfg.IconStyle = "Quinconce"; Cfg.TitleTop = false; Rebuild(); await Wait(1500); Shot("8-quinconce"); TogglePanel(); await Wait(600); Find<ScrollViewer>(panel).First().ScrollToVerticalOffset(720); await Wait(300); Shot("8b-panneau"); T_("panneau ouvert", panelOpen); T_("Échap ferme le panneau", ClosePanel() && !panelOpen);
+            SetLayout("Libre"); await Wait(1500); T_("retour au libre", board == null && layer.Children.OfType<Widget>().Count() >= 10); Shot("9-libre");
+            if (which == "Carrousel") { foreach (var pg in new[] { 5, 7, 8 }) { var sw = new SettingsWindow { Height = 1000 }; sw.Show(); sw.Go(pg); await Wait(700); var c = (Panel)sw.Content; c.Background = sw.Background; sw.UpdateLayout(); var r = new RenderTargetBitmap((int)c.ActualWidth, (int)c.ActualHeight, 96, 96, PixelFormats.Pbgra32); r.Render(c); var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(r)); using (var f = File.Create(Path.Combine(Path.GetDirectoryName(file), $"r{pg}.png"))) e.Save(f); sw.Close(); } T_("réglages", true); }
+            T_("terminé", true);
+        }
+        catch (Exception e) { log.Add("ECHEC " + e); File.WriteAllLines(file, log); }
+        App.Quit();
+    }
+    void Go(Item g)
+    {
+        for (int k = 0; k < 12 && board.OpenId != g.Id; k++)
+        {
+            var n = Find<GroupNode>(board).FirstOrDefault(x => x.It == g && x is not Stage); if (n == null) return; board.Click(n, new(300, 300));
+        }
+    }
+    Point? Hit(GroupNode n) { for (double y = 20; y < ActualHeight; y += 22) for (double x = 20; x < ActualWidth; x += 34) { var h = root.InputHitTest(new(x, y)) as DependencyObject; if (h != null && Up<Tile>(h) == null && Up<GroupNode>(h) == n) return new(x, y); } return null; }
+    static IEnumerable<T> Find<T>(DependencyObject o) where T : DependencyObject { for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++) { var c = VisualTreeHelper.GetChild(o, i); if (c is T t) yield return t; foreach (var x in Find<T>(c)) yield return x; } }
+
+    async System.Threading.Tasks.Task Fluid(List<string> log)
+    {
+        var gs = Board.Groups; await Wait(1500); for (int lap = 0; lap < 2; lap++) for (int k = 0; k < Math.Min(5, gs.Count); k++)
+        {
+            var g = gs[(k * 2 + 1) % gs.Count]; if (board.OpenId == g.Id) continue; if (which_ == "Mosaïque") { board.Collapse(); await Wait(500); }
+            var sw = System.Diagnostics.Stopwatch.StartNew(); var t = new List<double>(); TimeSpan last = default; EventHandler h = (_, e) => { var r = ((RenderingEventArgs)e).RenderingTime; if (r != last) { last = r; t.Add(sw.Elapsed.TotalMilliseconds); } };
+            CompositionTarget.Rendering += h; Go(g); double cpu = sw.Elapsed.TotalMilliseconds; await System.Threading.Tasks.Task.Delay(700); CompositionTarget.Rendering -= h; var d = t.Zip(t.Skip(1), (a, b) => b - a).OrderBy(x => x).ToList();
+            log.Add($"  {(lap == 0 ? "1er passage" : "2e passage ")} médiane {d[d.Count / 2]:n1} ms, p95 {d[(int)(d.Count * .95)]:n1}, max {d[^1]:n0}, préparation {cpu:n0} ms"); await Wait(900);
+        }
+        using var p = System.Diagnostics.Process.GetCurrentProcess(); async System.Threading.Tasks.Task<double> Load() { p.Refresh(); var c = p.TotalProcessorTime; await System.Threading.Tasks.Task.Delay(4000); p.Refresh(); return (p.TotalProcessorTime - c).TotalMilliseconds / 40; }
+        for (int k = 0; k < 24; k++) { if (k % 8 == 0) { await Wait(1500); p.Refresh(); log.Add($"  mémoire après {k} changements : {p.PrivateMemorySize64 >> 20} Mo"); } board.Collapse(); Go(gs[k % gs.Count]); await System.Threading.Tasks.Task.Delay(650); }
+        Cfg.LiveArt = false; await Wait(1500); log.Add($"  au repos : {await Load():n1} % d'un cœur, {p.PrivateMemorySize64 >> 20} Mo"); Cfg.Ambience = "Poussière d'étoiles"; Rebuild(); await Wait(2500); log.Add($"  avec ambiance : {await Load():n1} % d'un cœur (économie {Saving}, caché {Asleep})");
+    }
+    static string which_ => Environment.GetEnvironmentVariable("LAYOUT");
+
+    async System.Threading.Tasks.Task Logic(Action<string, bool> T_)
+    {
+        // secrets
+        Secrets.Set("github", "test-abc-123"); var raw = File.ReadAllBytes(Path.Combine(Store.Dir, "secrets.dat")); T_("jeton chiffré sur le disque", !Encoding.UTF8.GetString(raw).Contains("test-abc") && Secrets.Get("github") == "test-abc-123"); Store.SaveNow(); Saves.Save("X");
+        T_("jeton absent des réglages et des sauvegardes", !Directory.GetFiles(Store.Dir, "*.json", SearchOption.AllDirectories).Any(f => File.ReadAllText(f).Contains("test-abc")));
+        // GitHub : un faux jeton doit donner une erreur claire, sans planter
+        try { using var _ = await Net.GitHub("graphql", new { query = "{viewer{login}}" }, "test-abc-123"); T_("faux jeton refusé", false); } catch (Exception e) { T_("faux jeton refusé : " + e.Message, e is Oops); } Secrets.Set("github", null); T_("fichier secret effacé quand il est vide", !File.Exists(Path.Combine(Store.Dir, "secrets.dat")));
+        // réseau
+        T_("adresses filtrées", Net.IsHttps("https://a.fr/x") && !Net.IsHttps("http://a.fr") && !Net.IsHttps("file:///c:/x") && !Net.IsHttps("https://u:p@a.fr") && !Net.IsHttps("javascript:1"));
+        T_("chemins réseau retirés d'un thème importé", SettingsWindow.Local(@"\\srv\a.png") == null && SettingsWindow.Local("//srv/a.png") == null && SettingsWindow.Local(@"\\?\UNC\srv\a") == null && SettingsWindow.Local(@"C:\a.png") == @"C:\a.png");
+        T_("pseudo GitHub filtré", GitFeed.ValidUser("octocat") && !GitFeed.ValidUser("a b") && !GitFeed.ValidUser("x+author:y") && !GitFeed.ValidUser("-a"));
+        try { await Net.Get("http://example.com"); T_("http refusé", false); } catch (Oops) { T_("http refusé", true); }
+        // agenda
+        var ics = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART:20270104T090000\r\nSUMMARY:Cours\\, salle\r\n  2\r\nRRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=5\r\nEXDATE:20270106T090000\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20270110\r\nSUMMARY:Anniv\r\nRRULE:FREQ=YEARLY\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART:20270105T120000Z\r\nSUMMARY:UTC\r\nEND:VEVENT\r\nEND:VCALENDAR";
+        var ev = AgendaFeed.Parse(ics, new(2027, 1, 1), new(2027, 3, 1)); T_("agenda : " + string.Join(" | ", ev.Select(e => $"{e.Start:dd/MM HH:mm} {e.Title}")), ev.Count(e => e.Title == "Cours, salle 2") == 4 && ev.Count(e => e.Title == "Anniv" && e.AllDay) == 1 && ev.Single(e => e.Title == "UTC").Start == new DateTime(2027, 1, 5, 12, 0, 0, DateTimeKind.Utc).ToLocalTime());
+        // actualités
+        var (src, news) = NewsFeed.Parse(Encoding.UTF8.GetBytes("<rss><channel><title>S</title><item><title>A &amp;amp; B</title><link>https://a.fr</link><pubDate>Tue, 29 Dec 2026 10:00:00 GMT</pubDate></item></channel></rss>")); T_("RSS", src == "S" && news.Count == 1 && news[0].Title == "A & B" && news[0].At != null);
+        var (_, atom) = NewsFeed.Parse(Encoding.UTF8.GetBytes("<feed xmlns='http://www.w3.org/2005/Atom'><title>T</title><entry><title>C</title><link href='https://b.fr'/></entry></feed>")); T_("Atom", atom.Count == 1 && atom[0].Url == "https://b.fr");
+        try { NewsFeed.Parse(Encoding.UTF8.GetBytes("<!DOCTYPE x [<!ENTITY e SYSTEM 'file:///c:/windows/win.ini'>]><rss><channel><item><title>&e;</title></item></channel></rss>")); T_("XML piégé refusé", false); } catch (System.Xml.XmlException) { T_("XML piégé refusé", true); }
+        // services réels, avec des valeurs neutres
+        try { var c = await WeatherFeed.Find("Paris"); T_("météo : " + c?.name, c != null); using var j = System.Text.Json.JsonDocument.Parse(await Net.Get("https://api.open-meteo.com/v1/forecast?latitude=48.85&longitude=2.35&current=temperature_2m,weather_code,is_day,wind_speed_10m")); T_("  prévision reçue", j.RootElement.TryGetProperty("current", out _)); } catch (Exception e) { T_("météo " + e.Message, false); }
+        try { Secrets.Set("github-user", "octocat"); var g = new GitFeed(); await (System.Threading.Tasks.Task)typeof(GitFeed).GetMethod("Load", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(g, null); T_($"GitHub public ({g.Mine.Count} PR)", g.Login == "octocat"); Secrets.Set("github-user", null); } catch (Exception e) { T_("GitHub public " + e.Message, false); }
+        try { await System.Threading.Tasks.Task.Run(Steam.Read); T_($"Steam : {Steam.Recent.Count} jeux récents, temps de jeu lu", Steam.Recent.Count == 0 || Steam.Recent.Any(g => g.Minutes > 0)); } catch (Exception e) { T_("Steam " + e, false); }
+        try { var m = await Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager.RequestAsync(); T_("musique : " + (m.GetCurrentSession() == null ? "rien en cours" : "session trouvée"), true); } catch (Exception e) { T_("musique " + e, false); }
+    }
+}
+#endif

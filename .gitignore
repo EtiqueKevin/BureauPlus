@@ -1,0 +1,10 @@
+bin/
+obj/
+/app/
+*.user
+.vs/
+*.old
+# données personnelles de l'application, jamais dans le dépôt
+config*.json
+secrets.dat
+erreurs.log
