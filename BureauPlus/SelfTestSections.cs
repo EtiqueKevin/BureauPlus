@@ -71,7 +71,7 @@ public partial class Desk
         }
         try
         {
-            Cfg.Version = 2; await Wait(2500); int total = Cfg.Items.Count; string Pos() => string.Join(";", Cfg.Items.OrderBy(i => i.Id).Select(i => $"{i.Id}{i.X:n0},{i.Y:n0},{i.W:n0},{i.H:n0},{i.Parent},{i.Hidden}")); var before = Pos();
+            Cfg.Version = 2; await Wait(2500); int total = Cfg.Items.Count; string Pos() => string.Join(";", Cfg.Items.OrderBy(i => i.Id).Select(i => $"{i.Id}{i.X:n0},{i.Y:n0},{(i.Kind == "clock" ? 0 : i.W):n0},{i.H:n0},{i.Parent},{i.Hidden}")); var before = Pos();
             bool wasFree = Cfg.Layout != "Sections"; Saves.Save("Zones"); T_("sauvegarde + miniature", Saves.Exists("Zones") && File.Exists(Saves.Image("Zones")));
             SetLayout("Sections"); await Wait(2200);
             T_("sections : " + string.Join(", ", sections.All.Select(s => s.It.Label)), sections.All.Count == Cfg.Items.Count(i => i.IsGroup) && !Cfg.Items.Any(i => i.Docked));

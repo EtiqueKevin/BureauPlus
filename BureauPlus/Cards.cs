@@ -168,21 +168,75 @@ public static partial class Cards
 /// Panneau latéral qui rassemble les widgets dans les affichages autres que « Libre ».
 public class WidgetPanel : Node
 {
-    public const double Wide = Cards.W + 44; public readonly TranslateTransform Slide = new(); readonly List<Widget> ws = new(); public void Tick() { foreach (var w in ws) w.Tick(); }
-    public WidgetPanel(double h, List<Item> items, Action<Button> add)
+    public const double Wide = Cards.W + 44; public readonly TranslateTransform Slide = new(); readonly List<Widget> ws = new(); readonly List<Host> hosts = new(); readonly StackPanel list = new(); readonly ScrollViewer view; public double Offset => view.VerticalOffset; public void Tick() { foreach (var w in ws) w.Tick(); }
+    public WidgetPanel(double h, List<Item> items, Action<Button> add, double at = 0)
     {
         Width = Wide; Height = h; Background = Look.B("#F20E0D16"); RenderTransform = Slide; Children.Add(new Border { Width = 1, HorizontalAlignment = HorizontalAlignment.Left, Background = Look.B("#30FFFFFF") });
         var s = new StackPanel { Margin = new(18, 16, 0, 16), Width = Cards.W, HorizontalAlignment = HorizontalAlignment.Left }; var plus = Cards.Flat(Look.Glyph("\uE710", 15, Brushes.White), () => { }, "Ajouter un widget"); plus.Click += (_, _) => add(plus); DockPanel.SetDock(plus, Dock.Right);
         s.Children.Add(new DockPanel { Margin = new(4, 0, 0, 10), Children = { plus, Cards.T("Widgets", 20, true) } });
-        foreach (var i in items) { var w = new Widget(i); ws.Add(w); s.Children.Add(new Viewbox { Child = w, StretchDirection = StretchDirection.DownOnly, MaxWidth = Cards.W, Margin = new(0, 0, 0, 12), HorizontalAlignment = HorizontalAlignment.Left }); }
+        foreach (var i in items) { var w = new Widget(i); ws.Add(w); var x = new Host(w); hosts.Add(x); list.Children.Add(x); } s.Children.Add(list);
         if (items.Count == 0) { var t = Cards.T("Aucun widget pour l'instant. Clique sur + pour en ajouter : musique, météo, GitHub, agenda, derniers jeux…", 13, false, Look.B("#A8FFFFFF")); t.TextWrapping = TextWrapping.Wrap; s.Children.Add(t); }
-        var all = new ScrollViewer { Content = s, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false }; Children.Add(all);
+        var all = new ScrollViewer { Content = s, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false }; view = all; Children.Add(all); if (at > 0) all.ScrollToVerticalOffset(at); edge.Tick += (_, _) => Edge(); Unloaded += (_, _) => edge.Stop();
         // La molette marche partout dans le panneau : la liste survolée défile, puis le panneau prend le relais quand elle est au bout.
         PreviewMouseWheel += (_, e) =>
         {
             var v = all; for (var d = e.OriginalSource as DependencyObject; d != null && d != all && d != this; d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d)) if (d is ScrollViewer x && (e.Delta > 0 ? x.VerticalOffset > 0 : x.VerticalOffset < x.ScrollableHeight - .5)) { v = x; break; }
-            v.ScrollToVerticalOffset(v.VerticalOffset - e.Delta * .8); e.Handled = true;
+            if (held != null) v = all; v.ScrollToVerticalOffset(v.VerticalOffset - e.Delta * .8); e.Handled = true; if (held != null) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => { if (held != null) Drag(last); });
         };
+    }
+
+    // ---------- Ranger et supprimer ----------
+    /// Un widget du panneau, avec sa croix de suppression qui apparaît au survol.
+    class Host : Grid
+    {
+        public readonly Widget W; public readonly TranslateTransform Shift = new(); public readonly ScaleTransform Zoom = new(1, 1); public double Goal;
+        public Host(Widget w)
+        {
+            W = w; Margin = new(0, 0, 0, 12); Background = Brushes.Transparent; RenderTransformOrigin = new(.5, .5); RenderTransform = new TransformGroup { Children = { Zoom, Shift } };
+            Children.Add(new Viewbox { Child = w, StretchDirection = StretchDirection.DownOnly, MaxWidth = Cards.W, HorizontalAlignment = HorizontalAlignment.Left });
+            var x = Cards.Flat(new Border { Width = 24, Height = 24, CornerRadius = new(12), Background = Look.B("#F03A3846"), BorderBrush = Look.B("#50FFFFFF"), BorderThickness = new(1), Child = new TextBlock { Text = "\uE711", FontFamily = Look.Glyph("", 1, Brushes.White).FontFamily, FontSize = 9, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } }, () => Desk.I.RemoveWidget(w.It), "Supprimer ce widget", 0);
+            x.HorizontalAlignment = HorizontalAlignment.Right; x.VerticalAlignment = VerticalAlignment.Top; x.Margin = new(0, -7, -9, 0); x.Visibility = Visibility.Collapsed; Children.Add(x);
+            MouseEnter += (_, _) => { if (!Store.Cfg.Locked) x.Visibility = Visibility.Visible; }; MouseLeave += (_, _) => x.Visibility = Visibility.Collapsed;
+        }
+        public double Top => VisualTreeHelper.GetOffset(this).Y; public double Tall => ActualHeight + 12;
+    }
+    Host held; int from, to; double grab; Point last; readonly DispatcherTimer edge = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) };
+    public void Grab(Widget w, Point p)
+    {
+        held = hosts.FirstOrDefault(x => x.W == w); if (held == null) return; from = to = hosts.IndexOf(held); grab = TranslatePoint(p, list).Y - held.Top; SetZIndex(held, 5); held.Opacity = .92; Board.Boost(400);
+        held.Zoom.BeginAnimation(ScaleTransform.ScaleXProperty, Board.Anim(1.03, 140)); held.Zoom.BeginAnimation(ScaleTransform.ScaleYProperty, Board.Anim(1.03, 140)); edge.Start();
+    }
+    /// Le widget suit la souris ; les autres s'écartent pour montrer où il va tomber.
+    public void Drag(Point p)
+    {
+        if (held == null) return; last = p; double y = Math.Clamp(TranslatePoint(p, list).Y - grab, -20, Math.Max(0, list.ActualHeight - held.Tall + 20)); held.Shift.Y = y - held.Top; int k = from;
+        for (int i = from + 1; i < hosts.Count; i++) if (y + held.ActualHeight > hosts[i].Top + hosts[i].ActualHeight / 2) k = i;
+        for (int i = from - 1; i >= 0; i--) if (y < hosts[i].Top + hosts[i].ActualHeight / 2) k = i;
+        if (k == to) return; to = k; Board.Boost(300);
+        for (int i = 0; i < hosts.Count; i++)
+        {
+            if (i == from) continue; double g = i > from && i <= to ? -held.Tall : i < from && i >= to ? held.Tall : 0; if (g == hosts[i].Goal) continue;
+            hosts[i].Goal = g; hosts[i].Shift.BeginAnimation(TranslateTransform.YProperty, Board.Anim(g, 170));
+        }
+    }
+    /// Près du haut ou du bas, le panneau défile tout seul.
+    void Edge()
+    {
+        if (held == null) { edge.Stop(); return; } double v = last.Y < 70 ? last.Y - 70 : last.Y > Height - 70 ? last.Y - Height + 70 : 0; if (v == 0 || last == default) return;
+        double was = view.VerticalOffset; view.ScrollToVerticalOffset(was + Math.Clamp(v, -70, 70) * .22); view.UpdateLayout(); if (view.VerticalOffset != was) Drag(last);
+    }
+    /// Renvoie le nouvel ordre, ou null si rien n'a bougé.
+    public List<Item> Drop(bool keep)
+    {
+        if (held == null) return null; var h = held; held = null; edge.Stop(); bool moved = keep && to != from; h.Opacity = 1; h.Zoom.BeginAnimation(ScaleTransform.ScaleXProperty, Board.Anim(1, 180)); h.Zoom.BeginAnimation(ScaleTransform.ScaleYProperty, Board.Anim(1, 180));
+        Settle(() => { if (moved) { hosts.Remove(h); hosts.Insert(to, h); list.Children.Remove(h); list.Children.Insert(to, h); } }); last = default; return moved ? hosts.Select(x => x.W.It).ToList() : null;
+    }
+    public bool Remove(Item it) { var h = hosts.FirstOrDefault(x => x.W.It == it); if (h == null || hosts.Count == 1) return false; ws.Remove(h.W); Settle(() => { hosts.Remove(h); list.Children.Remove(h); }); return true; }
+    /// Change la liste, puis fait glisser chaque widget de son ancienne place vers la nouvelle.
+    void Settle(Action change)
+    {
+        var was = hosts.ToDictionary(x => x, x => x.Top + x.Shift.Y); change(); list.UpdateLayout(); Board.Boost(350);
+        foreach (var x in hosts) { x.Goal = 0; double d = was[x] - x.Top; x.Shift.BeginAnimation(TranslateTransform.YProperty, null); x.Shift.Y = 0; if (Math.Abs(d) > .5) x.Shift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(d, 0, TimeSpan.FromMilliseconds(200)) { EasingFunction = Board.Out }); var z = x; if (GetZIndex(x) > 0) Dispatcher.InvokeAsync(async () => { await System.Threading.Tasks.Task.Delay(220); if (held != z) SetZIndex(z, 0); }); }
     }
 }
 

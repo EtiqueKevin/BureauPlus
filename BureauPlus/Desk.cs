@@ -35,7 +35,7 @@ public partial class Desk : Window
         refresh.Tick += (_, _) => { refresh.Stop(); Refresh(); };
         syncT.Tick += (_, _) => { if (drag != null) return; syncT.Stop(); Sync(); Rebuild(); };
         second.Tick += (_, _) => Tick(); second.Start();
-        PreviewMouseLeftButtonDown += Down; MouseMove += Move; PreviewMouseLeftButtonUp += Up; LostMouseCapture += (_, _) => { if (!releasing) CaptureLost(); };
+        PreviewMouseLeftButtonDown += Down; PreviewMouseMove += Move; PreviewMouseLeftButtonUp += Up; LostMouseCapture += (_, _) => { if (!releasing) CaptureLost(); };
         MouseRightButtonUp += Menu; MouseWheel += Wheel; KeyDown += Key; DragOver += (_, e) => { e.Effects = CanDrop(e) ? DragDropEffects.Link : DragDropEffects.None; e.Handled = true; }; Drop += Dropped;
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += ScreenChanged;
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += PrefChanged;
@@ -241,7 +241,7 @@ public partial class Desk : Window
     {
         if (drag != null) { RefreshSoon(); return; }
         var sel = Selected.Select(t => t.It.Id).ToHashSet();
-        layer.Children.Clear(); var opened = board?.OpenId; if (board != null && board.GetType() != shape) opened = null; board = null; panel = null; wall.Visibility = Visibility.Visible; Air();
+        layer.Children.Clear(); var opened = board?.OpenId; if (board != null && board.GetType() != shape) opened = null; board = null; if (panel != null && panelAt < 1e5) panelAt = panel.Offset; panel = null; wall.Visibility = Visibility.Visible; Air();
         if (Board.On) Board.Normalize();
         foreach (var i in Organizer.Roots.Where(i => i.X < 0 && !i.IsWidget).ToList()) Organizer.Place(i);
         if (Board.On && Board.Groups.Count > 0)
@@ -311,8 +311,8 @@ public partial class Desk : Window
     void ClosePopup() { open = null; popupWrap = null; popupPanel = null; popup.Children.Clear(); popup.Visibility = Visibility.Collapsed; }
 
     // ---------- Souris ----------
-    class Drag { public List<Item> Items = new(); public List<(FrameworkElement el, Vector off)> Ghosts = new(); public Node Big; public Vector Off; public Item From; public bool Dock; }
-    Drag drag; Point press; Node pressNode; bool pressed, banding, releasing; Node hoverTarget;
+    class Drag { public bool Row; public List<Item> Items = new(); public List<(FrameworkElement el, Vector off)> Ghosts = new(); public Node Big; public Vector Off; public Item From; public bool Dock; }
+    Drag drag; Point press; Node pressNode; bool pressed, banding, releasing, onButton; Node hoverTarget;
 
     static T Up<T>(DependencyObject o) where T : DependencyObject
     {
@@ -324,7 +324,9 @@ public partial class Desk : Window
     void Down(object s, MouseButtonEventArgs e) => DoDown(e.OriginalSource as DependencyObject, e.GetPosition(root), e.ClickCount);
     void DoDown(DependencyObject src, Point at, int clicks)
     {
-        if (Up<TextBox>(src) != null || Up<Thumb>(src) != null || Up<ButtonBase>(src) != null || Up<ScrollBar>(src) != null) return;
+        // Un widget du panneau s'attrape de partout, même par un bouton : sans mouvement, le clic du bouton passe normalement.
+        if (open == null && panel != null && Up<WidgetPanel>(src) == panel && Up<Widget>(src) is Widget pw && Up<TextBox>(src) == null && Up<RangeBase>(src) == null && Up<ButtonBase>(src) != null) { press = at; pressNode = pw; pressed = onButton = true; return; }
+        onButton = false; if (Up<TextBox>(src) != null || Up<RangeBase>(src) != null || Up<Thumb>(src) != null || Up<ButtonBase>(src) != null || Up<ScrollBar>(src) != null) return;
         Focus(); Keyboard.Focus(this);
         press = at; pressNode = Up<Node>(src); pressed = true;
         if (open != null && !InPopup(press)) { pressed = false; if ((DateTime.Now - openedAt).TotalMilliseconds > 450) ClosePopup(); return; }
@@ -357,9 +359,14 @@ public partial class Desk : Window
         }
         if (drag == null)
         {
+            if (panel != null && pressNode is Widget row && Up<WidgetPanel>(row) == panel && !Cfg.Locked && (p - press).Length >= 6)
+            {
+                drag = new Drag { Row = true }; releasing = true; CaptureMouse(); releasing = false; panel.Grab(row, root.TranslatePoint(press, panel)); panel.Drag(root.TranslatePoint(p, panel)); return;
+            }
             if (pressNode is null or GroupNode or DockBar or WidgetPanel || Up<WidgetPanel>(pressNode) != null || Cfg.Locked || (p - press).Length < 6) return;
             StartDrag();
         }
+        if (drag.Row) { panel?.Drag(root.TranslatePoint(p, panel)); return; }
         if (drag.Big != null)
         {
             var q = p - drag.Off;
@@ -433,6 +440,12 @@ public partial class Desk : Window
     {
         if (!pressed) return false;
         var d = drag; var n = pressNode; bool wasBand = banding;
+        if (d == null && onButton) { pressed = onButton = false; pressNode = null; return false; }
+        if (d?.Row == true)
+        {
+            Release(); var order = panel?.Drop(true); if (order == null) return true;
+            Store.PushUndo(); for (int x = 0; x < order.Count; x++) order[x].Order = x; Store.SaveLater(); return true;
+        }
         if (d == null)
         {
             Release();
@@ -500,7 +513,7 @@ public partial class Desk : Window
 #if !SELFTEST
     void CaptureLost() => Cancel();   // une autre fenêtre a pris la souris : on abandonne le geste
 #endif
-    void Cancel() { if (!pressed) return; bool d = drag != null; Release(); if (d) Rebuild(); }
+    void Cancel() { if (!pressed) return; bool d = drag != null, row = drag?.Row == true; onButton = false; Release(); if (row) panel?.Drop(false); else if (d) Rebuild(); }
 
     // ---------- Dépôt depuis l'Explorateur ----------
     static bool CanDrop(DragEventArgs e) => e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetDataPresent(DataFormats.UnicodeText);
@@ -684,7 +697,7 @@ public partial class Desk : Window
         else if (n is Widget w)
             {
             if (Up<WidgetPanel>(w) != null) { var ws = PanelItems; int k = ws.IndexOf(w.It); void Shift(int d) => Do(() => { ws.Remove(w.It); ws.Insert(k + d, w.It); for (int x = 0; x < ws.Count; x++) ws[x].Order = x; }); Add(M("Monter", "\uE70E", () => Shift(-1), k > 0), M("Descendre", "\uE70D", () => Shift(1), k < ws.Count - 1), new Separator()); }
-            Add(M("Personnaliser…", "\uE771", () => Dialogs.Customize(w.It)), M("Connexions…", "\uE8A7", () => App.OpenSettings(8)), M("Supprimer ce widget", "\uE74D", () => Do(() => Cfg.Items.Remove(w.It))));
+            Add(M("Personnaliser…", "\uE771", () => Dialogs.Customize(w.It)), M("Connexions…", "\uE8A7", () => App.OpenSettings(8)), M("Supprimer ce widget", "\uE74D", () => RemoveWidget(w.It)));
         }
         else if (n is WidgetPanel) Add(Sub("Ajouter un widget", "\uE710", WidgetItems(p)), Check("Garder affiché", Cfg.PanelPinned, () => Do(() => Cfg.PanelPinned = !Cfg.PanelPinned)), M("Fermer", "\uE711", () => { if (Cfg.PanelPinned) Do(() => Cfg.PanelPinned = panelOpen = false); else ClosePanel(); }));
         else if (n is DockBar)
@@ -706,17 +719,24 @@ public partial class Desk : Window
     Type shape;
     object[] LayoutItems() => Board.Layouts.Select(l => { var m = Check(l.name, Cfg.Layout == l.id, () => SetLayout(l.id)); return (object)m; }).ToArray();
     public void PickLayout(UIElement at) { var m = new ContextMenu { PlacementTarget = at, Placement = Cfg.DockTop ? PlacementMode.Bottom : PlacementMode.Top }; foreach (var x in LayoutItems()) m.Items.Add(x); m.Items.Add(new Separator()); m.Items.Add(M("Réglages de l'affichage…", "\uE713", () => App.OpenSettings(5))); m.Items.Add(M("Réglages de la barre…", "\uE713", () => App.OpenSettings(7))); m.IsOpen = true; }
-    object[] WidgetItems(Point p) => Cards.Kinds.Select(k => (object)M(k.name, k.glyph, () => AddWidget(k.kind, p))).ToArray();
+    object[] WidgetItems(Point p) => Cards.Kinds.Select(k => (object)M(Has(k.kind) ? k.name + "  (déjà là)" : k.name, k.glyph, () => AddWidget(k.kind, p), !Has(k.kind))).ToArray();
+    /// Un seul widget de chaque sorte, sauf les notes.
+    public static bool Has(string kind) => kind != "note" && Cfg.Items.Any(i => i.Kind == kind);
+    double panelAt;
+    public void RemoveWidget(Item it)
+    {
+        Store.PushUndo(); Cfg.Items.Remove(it); if (panel?.Remove(it) == true) Store.SaveLater(); else Commit(); App.SettingsRefresh();
+    }
     public void AddWidget(string kind, Point p)
     {
-        var i = new Item { Kind = kind, Order = 1000 }; if (board != null && kind != "note") panelOpen = true;
+        if (Has(kind)) return; var i = new Item { Kind = kind, Order = 1000 }; if (board != null && kind != "note") { panelOpen = true; panelAt = 1e6; }
         Do(() => { i.X = Math.Clamp(p.X, 0, Math.Max(0, Organizer.Area.Width - 340)); i.Y = Math.Clamp(p.Y, 0, Math.Max(0, Organizer.Area.Height - 300)); while (Cfg.Items.Any(o => o.IsWidget && Math.Abs(o.X - i.X) < 8 && Math.Abs(o.Y - i.Y) < 8) && i.X < Organizer.Area.Width - 100) { i.X += 34; i.Y += 24; } Cfg.Items.Add(i); });
     }
     /// Les notes restent collées sur le bureau ; les autres widgets vont dans le panneau.
     static List<Item> PanelItems => Organizer.Roots.Where(i => i.IsWidget && i.Kind != "note").OrderBy(i => i.Order).ToList();
     void ShowPanel(bool animate)
     {
-        if (panel != null) layer.Children.Remove(panel); panel = new WidgetPanel(Organizer.Area.Height, PanelItems, b => { var m = new ContextMenu { PlacementTarget = b, Placement = PlacementMode.Bottom }; foreach (var x in WidgetItems(new(60, 60))) m.Items.Add(x); m.IsOpen = true; });
+        if (panel != null) layer.Children.Remove(panel); panel = new WidgetPanel(Organizer.Area.Height, PanelItems, b => { var m = new ContextMenu { PlacementTarget = b, Placement = PlacementMode.Bottom }; foreach (var x in WidgetItems(new(60, 60))) m.Items.Add(x); m.IsOpen = true; }, animate ? 0 : panelAt); panelAt = 0;
         Canvas.SetLeft(panel, Organizer.Area.Width - WidgetPanel.Wide); layer.Children.Add(panel); if (!animate) return; Board.Boost(500); Board.Cache(panel); var a = new DoubleAnimation(WidgetPanel.Wide, 0, TimeSpan.FromMilliseconds(260)) { EasingFunction = Board.Out }; var pn = panel; a.Completed += (_, _) => pn.CacheMode = null; panel.Slide.BeginAnimation(TranslateTransform.XProperty, a);
     }
     public void TogglePanel() { if (Cfg.PanelPinned || board == null) return; if (panelOpen) ClosePanel(); else { panelOpen = true; ShowPanel(true); } }

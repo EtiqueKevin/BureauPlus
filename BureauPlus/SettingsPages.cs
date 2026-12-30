@@ -67,7 +67,7 @@ public partial class SettingsWindow
     void WidgetsPage()
     {
         Add(UI.Note(Board.On ? "Les widgets s'ouvrent avec le bouton de la barre, ou restent affichés à droite. Les notes se posent directement sur le bureau." : "En affichage « Libre », les widgets se posent où tu veux sur le bureau."));
-        var w = new WrapPanel { Margin = new(0, 4, 0, 4) }; foreach (var k in Cards.Kinds) w.Children.Add(UI.Btn("+ " + k.name, () => { Desk.I.AddWidget(k.kind, new(80, 80)); Reload(); })); Add(w, UI.Toggle("Garder le panneau affiché à droite", Cfg.PanelPinned, v => Set(() => Cfg.PanelPinned = v)));
+        var w = new WrapPanel { Margin = new(0, 4, 0, 4) }; foreach (var k in Cards.Kinds) { var ad = UI.Btn((Desk.Has(k.kind) ? "✓ " : "+ ") + k.name, () => { Desk.I.AddWidget(k.kind, new(80, 80)); Reload(); }); ad.IsEnabled = !Desk.Has(k.kind); if (!ad.IsEnabled) ad.Opacity = .45; w.Children.Add(ad); } Add(w, UI.Toggle("Garder le panneau affiché à droite", Cfg.PanelPinned, v => Set(() => Cfg.PanelPinned = v)));
         var have = Organizer.Roots.Where(i => i.IsWidget).ToList(); if (have.Count > 0) Add(UI.H("Tes widgets")); foreach (var i in have) Add(UI.Row(Cards.NameOf(i.Kind), UI.Bar(UI.Btn("Personnaliser…", () => Dialogs.Customize(i)), UI.Btn("Supprimer", () => { Store.PushUndo(); Cfg.Items.Remove(Store.Find(i.Id)); Desk.I.Commit(); Reload(); }))));
 
         Add(UI.H("Connexions"), UI.Note("Tout reste sur ce PC. Jeton et liens privés sont chiffrés par Windows pour ton compte et ne sont jamais copiés dans les bureaux sauvegardés."));
