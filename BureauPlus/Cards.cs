@@ -176,7 +176,13 @@ public class WidgetPanel : Node
         s.Children.Add(new DockPanel { Margin = new(4, 0, 0, 10), Children = { plus, Cards.T("Widgets", 20, true) } });
         foreach (var i in items) { var w = new Widget(i); ws.Add(w); s.Children.Add(new Viewbox { Child = w, StretchDirection = StretchDirection.DownOnly, MaxWidth = Cards.W, Margin = new(0, 0, 0, 12), HorizontalAlignment = HorizontalAlignment.Left }); }
         if (items.Count == 0) { var t = Cards.T("Aucun widget pour l'instant. Clique sur + pour en ajouter : musique, météo, GitHub, agenda, derniers jeux…", 13, false, Look.B("#A8FFFFFF")); t.TextWrapping = TextWrapping.Wrap; s.Children.Add(t); }
-        Children.Add(new ScrollViewer { Content = s, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
+        var all = new ScrollViewer { Content = s, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false }; Children.Add(all);
+        // La molette marche partout dans le panneau : la liste survolée défile, puis le panneau prend le relais quand elle est au bout.
+        PreviewMouseWheel += (_, e) =>
+        {
+            var v = all; for (var d = e.OriginalSource as DependencyObject; d != null && d != all && d != this; d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d)) if (d is ScrollViewer x && (e.Delta > 0 ? x.VerticalOffset > 0 : x.VerticalOffset < x.ScrollableHeight - .5)) { v = x; break; }
+            v.ScrollToVerticalOffset(v.VerticalOffset - e.Delta * .8); e.Handled = true;
+        };
     }
 }
 

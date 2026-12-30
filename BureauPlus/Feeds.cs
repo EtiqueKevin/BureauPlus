@@ -150,18 +150,27 @@ public class MediaFeed : Feed
     GlobalSystemMediaTransportControlsSessionManager mgr; GlobalSystemMediaTransportControlsSession s; string key; public string Track, Artist, App; public bool Playing; public BitmapSource Art; public double Progress, Length; string id = "";
     protected override async Task Load()
     {
-        mgr ??= await GlobalSystemMediaTransportControlsSessionManager.RequestAsync(); s = mgr.GetCurrentSession(); if (s == null) { Track = null; Art = null; key = null; Playing = false; return; }
-        var p = await s.TryGetMediaPropertiesAsync(); Track = p.Title; Artist = p.Artist; Playing = s.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
-        id = s.SourceAppUserModelId ?? ""; App = new[] { "Spotify", "Deezer", "Chrome", "Edge", "Firefox", "VLC", "YouTube" }.FirstOrDefault(a => id.Contains(a, StringComparison.OrdinalIgnoreCase)) ?? "Musique";
+        mgr ??= await GlobalSystemMediaTransportControlsSessionManager.RequestAsync(); var n = Cut ? null : mgr.GetCurrentSession(); GlobalSystemMediaTransportControlsSessionMediaProperties p = null; bool on = false;
+        try { if (n != null) { p = await n.TryGetMediaPropertiesAsync(); on = n.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing; } } catch (Exception) { p = null; }   // session fermée pendant la lecture
+        // Entre deux morceaux, la session peut disparaître, perdre son titre ou laisser la place à une autre application en pause : on garde l'affichage un moment.
+        if (p != null && !string.IsNullOrEmpty(p.Title) && (on || Track == null || n.SourceAppUserModelId == id)) gone = null;
+        else if (Track != null) { gone ??= DateTime.Now; if (DateTime.Now - gone < Grace) { Soon(); return; } }
+        if (p == null) { s = null; Track = null; Art = null; key = null; Playing = false; return; }
+        s = n; Artist = p.Artist; Playing = on;
+        id = s.SourceAppUserModelId ?? ""; App = new[] { "Spotify", "Deezer", "Chrome", "Edge", "Firefox", "VLC", "YouTube" }.FirstOrDefault(a => id.Contains(a, StringComparison.OrdinalIgnoreCase)) ?? "Musique"; Track = string.IsNullOrEmpty(p.Title) ? App : p.Title;
         var t = s.GetTimelineProperties(); double len = Length = (t.EndTime - t.StartTime).TotalSeconds; Progress = len <= 0 ? 0 : Math.Clamp(((t.Position - t.StartTime).TotalSeconds + (Playing ? Math.Clamp((DateTimeOffset.Now - t.LastUpdatedTime).TotalSeconds, 0, len) : 0)) / len, 0, 1);
-        var k = Track + "|" + Artist + "|" + (p.Thumbnail != null); if (k == key) return; key = k; Art = null; if (p.Thumbnail == null) return;
+        var k = Track + "|" + Artist + "|" + (p.Thumbnail != null); if (k == key) return; if (p.Thumbnail == null && Art != null) { if (bare != k) { bare = k; bareAt = DateTime.Now; } if (DateTime.Now - bareAt < Grace) { Soon(); return; } }   // la pochette arrive souvent après le titre
+        key = k; if (p.Thumbnail == null) { Art = null; return; } BitmapSource art = null;
         try
         {
-            using var r = await p.Thumbnail.OpenReadAsync(); if (r.Size is 0 or > 8 << 20) return; using var src = r.AsStreamForRead(); var ms = new MemoryStream(); await src.CopyToAsync(ms);
-            Art = await Task.Run(() => { ms.Position = 0; var b = new BitmapImage(); b.BeginInit(); b.StreamSource = ms; b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelHeight = 180; b.EndInit(); b.Freeze(); return (BitmapSource)b; });
+            using var r = await p.Thumbnail.OpenReadAsync(); if (r.Size is > 0 and <= 8 << 20) { using var src = r.AsStreamForRead(); var ms = new MemoryStream(); await src.CopyToAsync(ms);
+            art = await Task.Run(() => { ms.Position = 0; var b = new BitmapImage(); b.BeginInit(); b.StreamSource = ms; b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelHeight = 180; b.EndInit(); b.Freeze(); return (BitmapSource)b; }); }
         }
         catch (Exception e) when (e is not Oops) { }
+        Art = art;
     }
+    static readonly TimeSpan Grace = TimeSpan.FromSeconds(6); DateTime? gone; string bare; DateTime bareAt; public bool Cut;   // Cut : coupure simulée par les tests
+    async void Soon() { await Task.Delay(400); Refresh(); }
     public async void Do(string a)
     {
         try { if (s == null) return; if (a == "play") await s.TryTogglePlayPauseAsync(); else if (a == "next") await s.TrySkipNextAsync(); else if (!await s.TrySkipPreviousAsync()) await s.TryChangePlaybackPositionAsync(0); await Task.Delay(350); } catch { }
