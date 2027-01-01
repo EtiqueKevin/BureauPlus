@@ -50,7 +50,7 @@ public class App : Application
         tray.DoubleClick += (_, _) => OpenSettings(0);
         new Thread(() => { while (true) { show.WaitOne(); Dispatcher.BeginInvoke(() => OpenSettings(0)); } }) { IsBackground = true }.Start();
 #if SELFTEST
-        var tf = Path.Combine(Store.Dir, "selftest.txt"); if (Environment.GetEnvironmentVariable("TEST") == "perf") d.RunPerf(tf); else if (Environment.GetEnvironmentVariable("TEST") == "layouts") d.RunLayoutsTest(tf); else if (Environment.GetEnvironmentVariable("TEST") == "sections") d.RunSectionsTest(tf); else d.RunSelfTest(tf); return;
+        var tf = Path.Combine(Store.Dir, "selftest.txt"); if (Environment.GetEnvironmentVariable("TEST") == "perf") d.RunPerf(tf); else if (Desk.Demo) d.RunDemo(tf); else if (Environment.GetEnvironmentVariable("TEST") == "layouts") d.RunLayoutsTest(tf); else if (Environment.GetEnvironmentVariable("TEST") == "sections") d.RunSectionsTest(tf); else d.RunSelfTest(tf); return;
 #else
         if (first || args.Contains("--reglages")) OpenSettings(0);
         if (first) Store.Cfg.Version = 2; else d.Upgrade();

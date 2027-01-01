@@ -8,6 +8,9 @@ public static class GameArt
     static readonly Dictionary<string, (string tall, string wide)> found = new();
     static string lib;
     static readonly Dictionary<string, int?> ids = new();
+#if SELFTEST
+    public static void Fake(string path, string tall, string wide) => found[path] = (tall, wide);
+#endif
     /// Numéro Steam d'un raccourci, ou rien.
     public static int? IdOf(Item i)
     {

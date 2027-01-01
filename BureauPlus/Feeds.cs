@@ -74,6 +74,9 @@ public abstract class Feed
     static readonly List<Feed> every = new();
     /// Le bureau redevient visible : ce qui est périmé se met à jour.
     public static void Wake() { foreach (var f in every) if (f.users > 0 && DateTime.Now - f.last >= f.timer.Interval) f.Tick(); }
+#if SELFTEST
+    public static bool Frozen = Desk.Demo;   // captures de démonstration : aucune donnée réelle
+#endif
     readonly DispatcherTimer timer; int users; DateTime last; bool busy; event Action Changed; public string Error { get; private set; }
     protected Feed(double seconds) { timer = new() { Interval = TimeSpan.FromSeconds(seconds) }; timer.Tick += (_, _) => Tick(); every.Add(this); }
     public void Attach(FrameworkElement e, Action update)
@@ -85,6 +88,9 @@ public abstract class Feed
     public void Refresh() { last = default; if (users > 0) Tick(); else Changed?.Invoke(); }
     async void Tick()
     {
+#if SELFTEST
+        if (Frozen) { Changed?.Invoke(); return; }
+#endif
         if (busy || Desk.Main == null || Desk.AllAsleep) return; busy = true;
         try { await Load(); Error = null; }
         catch (Oops e) { Error = e.Message; } catch (HttpRequestException) { Error = "Pas de connexion"; } catch (OperationCanceledException) { Error = "Le serveur ne répond pas"; } catch (Exception e) { Error = "Données illisibles (" + e.GetType().Name + ")"; }

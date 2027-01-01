@@ -2,6 +2,23 @@
 
 Un bureau Windows de remplacement, très personnalisable : il recouvre le bureau (jamais la barre des tâches), range les icônes en groupes virtuels sans déplacer un seul fichier, et s'ouvre avec Windows en moins d'une seconde environ. Tout est en C# / WPF, sans dépendance externe.
 
+![Passage d'un affichage à l'autre](docs/images/demo.gif)
+
+[Voir la vidéo en meilleure qualité](docs/images/demo.mp4) (30 s, sans son)
+
+## Aperçu
+
+| | |
+|---|---|
+| ![Sections verticales](docs/images/sections.jpg) Sections verticales | ![Section ouverte](docs/images/sections-ouverte.jpg) Une section ouverte |
+| ![Bandes horizontales](docs/images/horizontal.jpg) Bandes horizontales | ![Carrousel 3D](docs/images/carrousel.jpg) Carrousel 3D |
+| ![Console](docs/images/console.jpg) Console | ![Mosaïque](docs/images/mosaique.jpg) Mosaïque |
+| ![Libre](docs/images/libre.jpg) Libre, avec des zones et des widgets | ![Panneau des widgets](docs/images/widgets.jpg) Panneau des widgets |
+
+<img src="docs/images/reglages.jpg" alt="Réglages, page Embellir" width="600">
+
+*Ce sont de vraies captures de l'application, sur un bureau de démonstration : jeux, illustrations, musique et pull requests sont inventés. Avec des jeux Steam, ce sont leurs propres illustrations qui s'affichent.*
+
 ## Installation
 
 Il faut Windows 10 (2004) ou 11 en 64 bits et le [SDK .NET 11](https://dotnet.microsoft.com/download/dotnet/11.0).
@@ -65,4 +82,15 @@ $env:TEST = "layouts"; $env:LAYOUT = "Carrousel"   # Sections, Horizontal, Carro
 .\test\BureauPlus.exe                              # résultat dans selftest.txt
 ```
 
+Les images de ce README se refont avec `TEST=demo` et un dossier de données vide (ajouter `VIDEO=1` pour la vidéo) ; elles arrivent dans son sous-dossier `images`.
+
 Un dossier de données neuf convient à `logique` ; les autres tests supposent une configuration avec au moins deux groupes. Voir aussi [SECURITY.md](SECURITY.md).
+
+## Licence
+
+[MIT avec Commons Clause](LICENSE.md), © EtiqueKevin. En résumé :
+
+- **Permis** : utiliser BureauPlus gratuitement, chez soi comme au travail, le modifier, le partager et réutiliser son code, en gardant la notice de licence.
+- **Interdit** : vendre BureauPlus, une version modifiée, ou un produit ou service payant qui repose pour l'essentiel dessus.
+
+Le code est public, mais ce n'est pas une licence « open source » au sens strict, puisque la vente est exclue. Seul le texte de [LICENSE.md](LICENSE.md) fait foi.

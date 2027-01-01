@@ -139,7 +139,12 @@ public partial class Desk : Window
     }
 
     // ---------- Fichiers réels du bureau ----------
-    static string[] Folders => new[] { Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolder.CommonDesktopDirectory }.Select(Environment.GetFolderPath).Where(Directory.Exists).ToArray();
+#if SELFTEST
+    static string[] Folders => Demo ? new[] { Directory.CreateDirectory(DemoDir).FullName } : RealFolders;
+#else
+    static string[] Folders => RealFolders;
+#endif
+    static string[] RealFolders => new[] { Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolder.CommonDesktopDirectory }.Select(Environment.GetFolderPath).Where(Directory.Exists).ToArray();
     void Watch()
     {
         foreach (var f in Folders)
