@@ -34,8 +34,14 @@ public static class Icons
         t.Start();
     }
 
+#if SELFTEST
+    public static readonly Dictionary<string, string> Fake = new();   // bureau de démonstration : raccourci, image inventée
+#endif
     public static void Load(string path, bool image, Action<IconData> ready)
     {
+#if SELFTEST
+        if (!image && path != null && Fake.TryGetValue(path, out var fake)) { path = fake; image = true; }
+#endif
         var key = image ? "img|" + path : path;
         if (cache.TryGetValue(key, out var d)) { ready(d); return; }
         if (waiting.TryGetValue(key, out var l)) { l.Add(ready); return; }

@@ -68,7 +68,7 @@ public partial class Desk
     {
         try
         {
-            await Wait(800); DemoDesk(); Icons.ForgetAll(); if (Environment.GetEnvironmentVariable("VIDEO") == "1") { Cfg.Layout = "Sections"; Refresh(); await Wait(5000); await Film(); File.WriteAllText(file, "OK    vidéo : " + filmLog); App.Quit(); return; } Refresh(); var dir = Path.Combine(Store.Dir, "images"); Directory.CreateDirectory(dir);
+            await Wait(800); DemoDesk(); Icons.ForgetAll(); foreach (var i in Cfg.Items.Where(i => i.IconPath != null)) Icons.Fake[i.Path] = i.IconPath; if (Environment.GetEnvironmentVariable("VIDEO") == "1") { Cfg.Layout = "Sections"; Refresh(); await Wait(5000); await Film(); File.WriteAllText(file, "OK    vidéo : " + filmLog); App.Quit(); return; } Refresh(); var dir = Path.Combine(Store.Dir, "images"); Directory.CreateDirectory(dir);
             void Shot(string n) { UpdateLayout(); double k = 1600 / ActualWidth; var r = new RenderTargetBitmap(1600, (int)(ActualHeight * k), 96 * k, 96 * k, PixelFormats.Pbgra32); r.Render(root); Save(r, n); }
             void Save(BitmapSource r, string n) { var e = new JpegBitmapEncoder { QualityLevel = 88 }; e.Frames.Add(BitmapFrame.Create(r)); using var f = File.Create(Path.Combine(dir, n + ".jpg")); e.Save(f); }
             Item At(int i) => Board.Groups[i]; async System.Threading.Tasks.Task Use_(string l) { Cfg.Layout = l; Refresh(); await Wait(4500); }
