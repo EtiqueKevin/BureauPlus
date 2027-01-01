@@ -85,7 +85,7 @@ public abstract class Feed
     public void Refresh() { last = default; if (users > 0) Tick(); else Changed?.Invoke(); }
     async void Tick()
     {
-        if (busy || Desk.I == null || Desk.I.Asleep) return; busy = true;
+        if (busy || Desk.Main == null || Desk.AllAsleep) return; busy = true;
         try { await Load(); Error = null; }
         catch (Oops e) { Error = e.Message; } catch (HttpRequestException) { Error = "Pas de connexion"; } catch (OperationCanceledException) { Error = "Le serveur ne répond pas"; } catch (Exception e) { Error = "Données illisibles (" + e.GetType().Name + ")"; }
         busy = false; last = DateTime.Now; Changed?.Invoke();
@@ -155,22 +155,25 @@ public class MediaFeed : Feed
         // Entre deux morceaux, la session peut disparaître, perdre son titre ou laisser la place à une autre application en pause : on garde l'affichage un moment.
         if (p != null && !string.IsNullOrEmpty(p.Title) && (on || Track == null || n.SourceAppUserModelId == id)) gone = null;
         else if (Track != null) { gone ??= DateTime.Now; if (DateTime.Now - gone < Grace) { Soon(); return; } }
-        if (p == null) { s = null; Track = null; Art = null; key = null; Playing = false; return; }
+        if (p == null) { s = null; Track = null; Art = null; key = hash = artKey = null; Playing = false; return; }
         s = n; Artist = p.Artist; Playing = on;
         id = s.SourceAppUserModelId ?? ""; App = new[] { "Spotify", "Deezer", "Chrome", "Edge", "Firefox", "VLC", "YouTube" }.FirstOrDefault(a => id.Contains(a, StringComparison.OrdinalIgnoreCase)) ?? "Musique"; Track = string.IsNullOrEmpty(p.Title) ? App : p.Title;
         var t = s.GetTimelineProperties(); double len = Length = (t.EndTime - t.StartTime).TotalSeconds; Progress = len <= 0 ? 0 : Math.Clamp(((t.Position - t.StartTime).TotalSeconds + (Playing ? Math.Clamp((DateTimeOffset.Now - t.LastUpdatedTime).TotalSeconds, 0, len) : 0)) / len, 0, 1);
-        var k = Track + "|" + Artist + "|" + (p.Thumbnail != null); if (k == key) return; if (p.Thumbnail == null && Art != null) { if (bare != k) { bare = k; bareAt = DateTime.Now; } if (DateTime.Now - bareAt < Grace) { Soon(); return; } }   // la pochette arrive souvent après le titre
-        key = k; if (p.Thumbnail == null) { Art = null; return; } BitmapSource art = null;
+        // Le nouveau titre arrive souvent avec l'ancienne pochette, ou sans : on relit l'image plusieurs fois après un changement, puis de temps en temps.
+        var now = DateTime.Now; var k = Track + "|" + Artist; if (k != key) { key = k; since = now; } else if (now - since > TimeSpan.FromSeconds(12) && now - read < TimeSpan.FromSeconds(20)) return;
+        read = now; if (now - since < TimeSpan.FromSeconds(5)) Soon(); byte[] raw = null;
         try
         {
-            using var r = await p.Thumbnail.OpenReadAsync(); if (r.Size is > 0 and <= 8 << 20) { using var src = r.AsStreamForRead(); var ms = new MemoryStream(); await src.CopyToAsync(ms);
-            art = await Task.Run(() => { ms.Position = 0; var b = new BitmapImage(); b.BeginInit(); b.StreamSource = ms; b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelHeight = 180; b.EndInit(); b.Freeze(); return (BitmapSource)b; }); }
+            if (Cover != null) raw = Cover();
+            else if (p.Thumbnail != null) { using var r = await p.Thumbnail.OpenReadAsync(); if (r.Size is > 0 and <= 8 << 20) { using var src = r.AsStreamForRead(); var ms = new MemoryStream(); await src.CopyToAsync(ms); raw = ms.ToArray(); } }
+            if (raw == null) { if (artKey != k && now - since >= Grace) { Art = null; hash = null; } return; }
+            var h = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(raw)); artKey = k; if (h == hash && Art != null) return;
+            Art = await Task.Run(() => { var b = new BitmapImage(); b.BeginInit(); b.StreamSource = new MemoryStream(raw); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelHeight = 180; b.EndInit(); b.Freeze(); return (BitmapSource)b; }); hash = h;
         }
-        catch (Exception e) when (e is not Oops) { }
-        Art = art;
+        catch (Exception e) when (e is not Oops) { }   // image illisible pour l'instant : nouvel essai au passage suivant
     }
-    static readonly TimeSpan Grace = TimeSpan.FromSeconds(6); DateTime? gone; string bare; DateTime bareAt; public bool Cut;   // Cut : coupure simulée par les tests
-    async void Soon() { await Task.Delay(400); Refresh(); }
+    static readonly TimeSpan Grace = TimeSpan.FromSeconds(6); DateTime? gone; string hash, artKey; DateTime since, read; bool soon; public bool Cut; public Func<byte[]> Cover;   // Cut et Cover : coupure et pochette simulées par les tests
+    async void Soon() { if (soon) return; soon = true; await Task.Delay(400); soon = false; Refresh(); }
     public async void Do(string a)
     {
         try { if (s == null) return; if (a == "play") await s.TryTogglePlayPauseAsync(); else if (a == "next") await s.TrySkipNextAsync(); else if (!await s.TrySkipPreviousAsync()) await s.TryChangePlaybackPositionAsync(0); await Task.Delay(350); } catch { }

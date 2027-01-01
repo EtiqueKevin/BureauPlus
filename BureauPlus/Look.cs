@@ -7,8 +7,8 @@ public class GlassRef { public Shape Surface; public Point Offset; public Size S
 public static class Look
 {
     public static readonly FontFamily Glyphs = new("Segoe Fluent Icons, Segoe MDL2 Assets");
-    public static BitmapSource GlassBmp;     // fond flouté (petit)
-    public static Size GlassSize;            // taille de l'écran en DIP
+    public static BitmapSource GlassBmp { get => Desk.I?.GlassBmp; set => Desk.I.GlassBmp = value; }     // fond flouté (petit)
+    public static Size GlassSize { get => Desk.I?.Glass ?? default; set => Desk.I.Glass = value; }            // taille de l'écran en DIP
 
     public static Color C(string s, string fallback = "#808080")
     {

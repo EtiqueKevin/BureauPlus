@@ -112,12 +112,12 @@ public partial class SettingsWindow : Window
         }
         nav.SelectionChanged += (_, _) => { Reload(); view.ScrollToTop(); };
         var d = new DockPanel(); DockPanel.SetDock(nav, Dock.Left); d.Children.Add(nav); d.Children.Add(view); Content = d;
-        KeyDown += (_, e) => { if (e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control && e.OriginalSource is not TextBox) Desk.I.Undo(); };
+        KeyDown += (_, e) => { if (e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control && e.OriginalSource is not TextBox) Desk.Main.Undo(); };
     }
     public void Go(int i) { if (nav.SelectedIndex == i) Reload(); else nav.SelectedIndex = i; }
 
     /// Modifie le thème : annulable, appliqué immédiatement.
-    void Set(Action a, bool reload = false) { Store.PushUndo(true); a(); Desk.I.RefreshSoon(); if (reload) Dispatcher.BeginInvoke(Reload); }
+    void Set(Action a, bool reload = false) { Store.PushUndo(true); a(); Desk.Main.RefreshSoon(); if (reload) Dispatcher.BeginInvoke(Reload); }
     void Add(params UIElement[] c) { foreach (var x in c) p.Children.Add(x); }
 
     public void Reload()
@@ -130,7 +130,7 @@ public partial class SettingsWindow : Window
     // ---------- Embellir ----------
     void ApplyTheme(Theme n)
     {
-        Store.PushUndo(); n = n.Clone(); if (withWall == false) n.KeepWallpaperOf(T); Cfg.Theme = n; Desk.I.RefreshSoon(); Dispatcher.BeginInvoke(Reload);
+        Store.PushUndo(); n = n.Clone(); if (withWall == false) n.KeepWallpaperOf(T); Cfg.Theme = n; Desk.Main.RefreshSoon(); Dispatcher.BeginInvoke(Reload);
     }
     void Beautify()
     {
@@ -148,18 +148,18 @@ public partial class SettingsWindow : Window
             card.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, Margin = new(4, 7, 4, 0) }); card.Children.Add(new TextBlock { Text = desc, FontSize = 11, Opacity = .7, TextWrapping = TextWrapping.Wrap, Margin = new(4, 1, 4, 2), Height = 32 });
             var b = new Button { Content = card, Padding = new(6), Margin = new(0, 0, 10, 10) }; System.Windows.Automation.AutomationProperties.SetName(b, "Thème " + name); b.Click += (_, _) => ApplyTheme(t); w.Children.Add(b);
         }
-        Add(w, UI.Bar(UI.Btn("Surprends-moi", () => ApplyTheme(Presets.Surprise(T))), UI.Btn("Accorder aux couleurs du fond", () => Set(() => Presets.MatchWallpaper(T), true)), UI.Btn("Annuler (Ctrl+Z)", () => Desk.I.Undo())));
+        Add(w, UI.Bar(UI.Btn("Surprends-moi", () => ApplyTheme(Presets.Surprise(T))), UI.Btn("Accorder aux couleurs du fond", () => Set(() => Presets.MatchWallpaper(T), true)), UI.Btn("Annuler (Ctrl+Z)", () => Desk.Main.Undo())));
 
         Add(UI.H("Ranger automatiquement"), UI.Note("Regroupe les icônes seules par catégorie : jeux, applications, documents… Les groupes sont virtuels, aucun fichier n'est déplacé."));
         bool sym = false, col = true;
         Add(UI.Toggle("Une couleur par catégorie", col, v => col = v), UI.Toggle("Un symbole à la place de l'aperçu des icônes", sym, v => sym = v));
         void Auto(string mode)
         {
-            Store.PushUndo(); int n = Organizer.AutoGroup(mode, sym, col); Desk.I.Commit();
+            Store.PushUndo(); int n = Organizer.AutoGroup(mode, sym, col); Desk.Main.Commit();
             if (n == 0) MessageBox.Show("Rien à regrouper : il faut au moins deux icônes seules d'une même catégorie.", "BureauPlus");
         }
         Add(UI.Bar(UI.Btn("Ranger en dossiers", () => Auto("Dossier"), true), UI.Btn("Ranger en zones", () => Auto("Zone")),
-            UI.Btn("Tout dissocier", () => { Store.PushUndo(); foreach (var g in Cfg.Items.Where(i => i.IsGroup).ToList()) Organizer.Dissolve(g); Organizer.Arrange(); Desk.I.Commit(); })));
+            UI.Btn("Tout dissocier", () => { Store.PushUndo(); foreach (var g in Cfg.Items.Where(i => i.IsGroup).ToList()) Organizer.Dissolve(g); Organizer.Arrange(); Desk.Main.Commit(); })));
     }
 
     // ---------- Fond ----------
@@ -236,7 +236,7 @@ public partial class SettingsWindow : Window
         }
         Add(w, UI.H("Partager un thème"), UI.Note("Le thème ne contient que le style, pas tes icônes."), UI.Bar(
             UI.Btn("Exporter le thème…", () => { var d = new Microsoft.Win32.SaveFileDialog { FileName = "mon-theme.json", Filter = "Thème BureauPlus|*.json" }; if (d.ShowDialog() == true) File.WriteAllText(d.FileName, JsonSerializer.Serialize(T, Store.Json)); }),
-            UI.Btn("Importer un thème…", () => { var f = UI.PickFile("Thème", "Thème BureauPlus|*.json"); if (f == null) return; try { var t = JsonSerializer.Deserialize<Theme>(File.ReadAllText(f)); if (t == null) return; t.WpPath = Local(t.WpPath); t.WpFolder = Local(t.WpFolder); Store.PushUndo(); Cfg.Theme = t; Desk.I.RefreshSoon(); Reload(); } catch (Exception e) { MessageBox.Show(e.Message, "Thème illisible"); } })));
+            UI.Btn("Importer un thème…", () => { var f = UI.PickFile("Thème", "Thème BureauPlus|*.json"); if (f == null) return; try { var t = JsonSerializer.Deserialize<Theme>(File.ReadAllText(f)); if (t == null) return; t.WpPath = Local(t.WpPath); t.WpFolder = Local(t.WpFolder); Store.PushUndo(); Cfg.Theme = t; Desk.Main.RefreshSoon(); Reload(); } catch (Exception e) { MessageBox.Show(e.Message, "Thème illisible"); } })));
     }
 }
 
@@ -257,7 +257,7 @@ public static class Dialogs
     public static void Customize(Item i)
     {
         var w = Win("Personnaliser – " + (i.IsWidget ? i.Kind == "clock" ? "Horloge" : "Note" : i.Label), 540); Store.PushUndo();
-        void Ch(Action a) { a(); Desk.I.RefreshSoon(); }
+        void Ch(Action a) { a(); Desk.Main.RefreshSoon(); }
         void Build()
         {
             var s = new StackPanel { Margin = new(22, 14, 22, 18) }; w.Content = new ScrollViewer { Content = s, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };

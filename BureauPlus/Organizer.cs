@@ -6,7 +6,7 @@ public static class Organizer
     static Config Cfg => Store.Cfg;
     static Theme T => Store.T;
     public const double Margin = 14, Header = 36;
-    public static Size Area = new(1200, 700);
+    public static Size Area { get => Desk.I?.Area ?? new(1200, 700); set => Desk.I.Area = value; }
     public static double LabelH => T.LabelMode == "Jamais" ? 0 : T.FontSize * 2.75 + 6;
     public static double CellW => Math.Max(T.Size + T.GapX, 48);
     public static double CellH => T.Size + 10 + LabelH + T.GapY;

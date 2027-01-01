@@ -14,7 +14,7 @@ public static class Saves
     public static void Save(string n)
     {
         Directory.CreateDirectory(Store.ProfilesDir); var tmp = F(n, ".tmp"); File.WriteAllText(tmp, Store.Dump()); File.Move(tmp, F(n, ".json"), true);
-        try { Desk.I.Thumbnail(Image(n)); } catch { }   // la miniature est un bonus
+        try { Desk.Main.Thumbnail(Image(n)); } catch { }   // la miniature est un bonus
     }
     /// Demande un nom puis enregistre ; renvoie faux si annulé.
     public static bool Ask(string proposal = "Mon bureau")
@@ -27,7 +27,7 @@ public static class Saves
     {
         Config c; try { c = Store.Parse(File.ReadAllText(F(n, ".json"))); } catch (Exception e) { MessageBox.Show(e.Message, "Sauvegarde illisible"); return; }
         Store.PushUndo(); try { Save(Auto); } catch (IOException) { }   // le bureau quitté reste toujours récupérable
-        Store.Cfg = c; Desk.I.Loaded_(); App.SettingsRefresh();
+        c.Screens = Store.Cfg.Screens; Store.Cfg = c; Desk.Main.Loaded_(); App.SettingsRefresh();
     }
     public static void Rename(string n)
     {

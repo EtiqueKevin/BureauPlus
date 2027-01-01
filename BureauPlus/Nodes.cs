@@ -153,7 +153,7 @@ public class Widget : Node
             };
             var sv = new FrameworkElementFactory(typeof(ScrollViewer)) { Name = "PART_ContentHost" }; sv.SetValue(MarginProperty, new Thickness(10, 6, 4, 6));
             tb.Template = new ControlTemplate(typeof(TextBox)) { VisualTree = sv };
-            tb.TextChanged += (_, _) => { it.Text = tb.Text; Store.SaveLater(); };
+            tb.TextChanged += (_, _) => { it.Text = tb.Text; Store.SaveLater(); }; string seen = it.Text; tb.LostKeyboardFocus += (_, _) => { if (seen == it.Text) return; seen = it.Text; Desk.Changed(); };
             d.Children.Add(tb); Children.Add(d);
         }
     }

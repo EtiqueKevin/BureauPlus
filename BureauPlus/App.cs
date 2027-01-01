@@ -39,13 +39,13 @@ public class App : Application
         host = new HwndSource(new HwndSourceParameters("BureauPlusHost") { Width = 0, Height = 0, WindowStyle = 0 });
         Native.RegisterHotKey(host.Handle, 1, 0x4003, 0x42); // Ctrl+Alt+B
         int created = Native.RegisterWindowMessage("TaskbarCreated");
-        host.AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool hd) => { if (m == 0x312) Toggle(); else if (m == created && !Desk.I.Attach()) Relaunch(); return IntPtr.Zero; });
+        host.AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool hd) => { if (m == 0x312) Toggle(); else if (m == created && !Desk.AttachAll()) Relaunch(); return IntPtr.Zero; });
 
         tray = new WF.NotifyIcon { Text = "BureauPlus", Icon = TrayIcon(), Visible = true, ContextMenuStrip = new WF.ContextMenuStrip() };
         var it = tray.ContextMenuStrip.Items;
         it.Add("Personnaliser…", null, (_, _) => OpenSettings(0));
         it.Add("Afficher / masquer (Ctrl+Alt+B)", null, (_, _) => Toggle());
-        it.Add("Annuler la dernière action", null, (_, _) => Desk.I.Undo());
+        it.Add("Annuler la dernière action", null, (_, _) => Desk.Main.Undo());
         it.Add("-"); it.Add("Quitter", null, (_, _) => Quit());
         tray.DoubleClick += (_, _) => OpenSettings(0);
         new Thread(() => { while (true) { show.WaitOne(); Dispatcher.BeginInvoke(() => OpenSettings(0)); } }) { IsBackground = true }.Start();
@@ -59,7 +59,7 @@ public class App : Application
 
     static System.Drawing.Icon TrayIcon() =>
         System.Drawing.Icon.ExtractIcon(Environment.ProcessPath, 0, WF.SystemInformation.SmallIconSize.Width) ?? System.Drawing.SystemIcons.Application;
-    static void Toggle() { if (Desk.I.IsVisible) Desk.I.Hide(); else Desk.I.Show(); }
+    static void Toggle() { Desk.ToggleAll(); }
     public static void OpenSettings(int page)
     {
         if (settings == null) { settings = new SettingsWindow(); settings.Closed += (_, _) => settings = null; settings.Show(); }

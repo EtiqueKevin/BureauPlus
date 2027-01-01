@@ -125,7 +125,7 @@ public static partial class Cards
     static void Todo(Item it, ContentControl body, StackPanel extra)
     {
         List<Task_> l; try { l = JsonSerializer.Deserialize<List<Task_>>(it.Text ?? "[]") ?? new(); } catch (JsonException) { l = new(); }
-        void Save() { it.Text = JsonSerializer.Serialize(l); Store.SaveLater(); Draw(); }
+        void Save() { it.Text = JsonSerializer.Serialize(l); Store.SaveLater(); Draw(); Desk.Changed(); }
         void Draw()
         {
             var s = new StackPanel(); foreach (var x in l.OrderBy(x => x.D).ToList())
@@ -249,7 +249,7 @@ public class Ambience : FrameworkElement
     {
         kind = k; Width = w; Height = h; IsHitTestVisible = false; var r = new Random(7); dots = Enumerable.Range(0, k == "Bulles" ? 22 : 46).Select(_ => new Dot { X = r.NextDouble() * w, Y = r.NextDouble() * h, R = k == "Bulles" ? 6 + r.NextDouble() * 22 : 1 + r.NextDouble() * 2.2, V = .4 + r.NextDouble(), P = r.NextDouble() * 6.28, A = r.NextDouble() }).ToArray();
         var c = k == "Braises" ? Color.FromRgb(255, 150, 70) : k == "Bulles" ? Look.C(Store.T.Accent) : Colors.White; tones = Enumerable.Range(1, 8).Select(i => (Brush)Look.B(Look.A(c, i / 8.0 * (k == "Bulles" ? .16 : .75)))).ToArray();
-        t.Tick += (_, _) => { if (Desk.I.Asleep || Desk.I.Saving) { last = 0; return; } long n = Environment.TickCount64; double dt = last == 0 ? .033 : Math.Min(.1, (n - last) / 1000.0); last = n; time += dt; Step(dt); InvalidateVisual(); }; Loaded += (_, _) => t.Start(); Unloaded += (_, _) => t.Stop();
+        t.Tick += (_, _) => { var dk = Desk.Of(this); if (dk.Asleep || dk.Saving) { last = 0; return; } long n = Environment.TickCount64; double dt = last == 0 ? .033 : Math.Min(.1, (n - last) / 1000.0); last = n; time += dt; Step(dt); InvalidateVisual(); }; Loaded += (_, _) => t.Start(); Unloaded += (_, _) => t.Stop();
     }
     void Step(double dt)
     {

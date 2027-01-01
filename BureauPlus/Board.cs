@@ -36,8 +36,8 @@ public abstract class Board : Grid
     public double Bottom => Store.Cfg.DockTop ? 30 : DockBar.Space;
     public double Top => Store.Cfg.DockTop ? DockBar.Space - 8 : 0;
     /// Dernier affichage créé : l'atelier abandonne les dessins destinés aux précédents.
-    public static volatile Board Current;
-    protected Board(double w, double h) { Current = this; W = w; H = h; Width = w; Height = h; ClipToBounds = true; Background = Look.B("#0B0A12"); rest.Tick += (_, _) => Rested(); preview.Tick += (_, _) => { preview.Stop(); previewIn?.Invoke(); }; }
+    public volatile bool Dead;   // remplacé : ses images en attente sont abandonnées
+    protected Board(double w, double h) { W = w; H = h; Width = w; Height = h; ClipToBounds = true; Background = Look.B("#0B0A12"); rest.Tick += (_, _) => Rested(); preview.Tick += (_, _) => { preview.Stop(); previewIn?.Invoke(); }; }
     /// À appeler à la fin du constructeur.
     protected void Finish() { Children.Add(Fx); SetZIndex(Fx, 40); Dock = new DockBar(W - 60); Children.Add(Dock); SetZIndex(Dock, 50); Settle(); }
 
@@ -279,7 +279,7 @@ public class ArtLayer : Canvas
         var ui = v.Dispatcher;
         painter.BeginInvoke(() =>
         {
-            try { while (v.Busy && v == Board.Current) System.Threading.Thread.Sleep(40); if (v != Board.Current) return; var b = draw(); if (b != null) ui.BeginInvoke(() => v.WhenIdle(() => done(b))); }
+            try { while (v.Busy && !v.Dead) System.Threading.Thread.Sleep(40); if (v.Dead) return; var b = draw(); if (b != null) ui.BeginInvoke(() => v.WhenIdle(() => done(b))); }
             catch { }   // une image illisible ne doit pas arrêter l'atelier
         });
     }

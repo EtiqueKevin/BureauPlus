@@ -80,13 +80,13 @@ public static partial class Cards
     {
         int k = 0; var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) }; var pic = new Border { CornerRadius = new(12) };
         string[] L() => (it.Text ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        void Pick() { var d = new Microsoft.Win32.OpenFileDialog { Title = "Photos à afficher", Filter = UI.ImgFilter, Multiselect = true }; if (d.ShowDialog() != true) return; it.Text = string.Join("\n", d.FileNames.Take(200)); Store.SaveLater(); k = 0; Show(); }
+        void Pick() { var d = new Microsoft.Win32.OpenFileDialog { Title = "Photos à afficher", Filter = UI.ImgFilter, Multiselect = true }; if (d.ShowDialog() != true) return; it.Text = string.Join("\n", d.FileNames.Take(200)); Store.SaveLater(); k = 0; Show(); Desk.Changed(); }
         void Show()
         {
             var l = L(); if (l.Length == 0) { body.Content = Empty("Affiche une photo, ou plusieurs qui défilent.", "Choisir", Pick); return; } body.Content = pic; var p = l[k++ % l.Length];
             System.Threading.Tasks.Task.Run(() => ArtLayer.Decode(p, 420)).ContinueWith(x => body.Dispatcher.BeginInvoke(() => { if (x.Result == null) { if (l.Length == 1) body.Content = Empty("Photo introuvable.", "Choisir", Pick); return; } pic.Background = new ImageBrush(x.Result) { Stretch = Stretch.UniformToFill }; pic.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(.2, 1, TimeSpan.FromMilliseconds(400))); }));
         }
-        extra.Children.Add(Icon("\uE70F", 12, Pick, "Choisir les photos")); t.Tick += (_, _) => { if (!Desk.I.Asleep && L().Length > 1) Show(); }; c.Loaded += (_, _) => t.Start(); c.Unloaded += (_, _) => t.Stop(); Show();
+        extra.Children.Add(Icon("\uE70F", 12, Pick, "Choisir les photos")); t.Tick += (_, _) => { if (!Desk.Of(c).Asleep && L().Length > 1) Show(); }; c.Loaded += (_, _) => t.Start(); c.Unloaded += (_, _) => t.Stop(); Show();
     }
     static void Power(ContentControl body)
     {

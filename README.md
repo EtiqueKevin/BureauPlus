@@ -38,6 +38,10 @@ Il faut Windows 10 (2004) ou 11 en 64 bits et le [SDK .NET 11](https://dotnet.mi
 
 On change d'affichage avec le premier bouton de la barre, ou par clic droit > **Affichage**. Une ambiance animée (étoiles, neige, bulles, braises) peut s'ajouter par-dessus.
 
+## Plusieurs écrans
+
+**Personnaliser > Disposition > Écrans** (ou clic droit > Écrans) : écran principal seul, tous les écrans, ou seulement le fond sur les autres. Chaque écran garde son propre groupe ouvert et son propre panneau ; le reste est commun.
+
 ## Widgets et connexions
 
 Horloge, note, musique en cours (Spotify, Deezer, navigateur), météo, GitHub, agenda, derniers jeux Steam, système, tâches, compte à rebours, actualités RSS, volume par application, jeux gratuits Epic, promos Steam, joueurs en ligne, « À quoi je joue ? », minuteur, cadre photo, alimentation du PC. Dans le panneau, glisse un widget pour le déplacer ; la croix au survol le supprime. Les connexions se règlent dans **Personnaliser > Widgets** :

@@ -10,9 +10,10 @@ public partial class Desk
     Tile TileOf(Item i) => Tiles().First(t => t.It == i);
     async System.Threading.Tasks.Task DragTo(Point a, Point b)
     {
+        faking = true; try {
         DoDown(root.InputHitTest(a) as DependencyObject, a, 1);
         for (int k = 1; k <= 12; k++) { DoMove(a + (b - a) * (k / 12.0)); if (k % 4 == 0) await Wait(20); }
-        DoUp(b); await Wait();
+        DoUp(b); } finally { faking = false; } await Wait();
     }
     public async void RunSelfTest(string file)
     {
@@ -82,7 +83,7 @@ public partial class Desk
             Menu(this, new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Right) { RoutedEvent = MouseRightButtonUpEvent, Source = root }); T_("menu contextuel", true);
         }
         catch (Exception e) { log.Add("ECHEC exception " + e); }
-        log.Add("captures perdues : " + lost);
+        log.Add("captures perdues : " + lost + ", vraie souris ignorée : " + intrus);
         File.WriteAllLines(file, log); App.Quit();
     }
 }

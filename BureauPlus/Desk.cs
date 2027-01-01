@@ -6,7 +6,6 @@ namespace BureauPlus;
 /// La fenêtre-bureau : tout l'écran sauf la barre des tâches, toujours tout au fond.
 public partial class Desk : Window
 {
-    public static Desk I;
     static Config Cfg => Store.Cfg;
     static Theme T => Store.T;
     public Point LayerOffset;
@@ -22,29 +21,30 @@ public partial class Desk : Window
     readonly DispatcherTimer second = new() { Interval = TimeSpan.FromSeconds(1) }, refresh = new() { Interval = TimeSpan.FromMilliseconds(60) }, syncT = new() { Interval = TimeSpan.FromMilliseconds(400) };
     readonly List<FileSystemWatcher> watchers = new();
 
-    public Desk()
+    Desk(string screen)
     {
-        I = this; Title = "BureauPlus"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false;
+        device = screen; if (!extra) Main = this; All.Add(this); I = this; Follow(); Title = "BureauPlus"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false;
         AllowDrop = true; UseLayoutRounding = true; WindowStartupLocation = WindowStartupLocation.Manual; Background = Brushes.Black;
         FontFamily = new("Segoe UI Variable Text"); Focusable = true; FocusVisualStyle = null;
         var ov = new Canvas { IsHitTestVisible = false }; ov.Children.Add(band);
         foreach (UIElement e in new UIElement[] { wall, layer, air, popup, ov, top }) root.Children.Add(e);
         Content = root;
         SourceInitialized += (_, _) => Init();
-        Closing += (_, e) => { if (!App.Quitting) e.Cancel = true; };   // Alt+F4 ne ferme pas le bureau
-        refresh.Tick += (_, _) => { refresh.Stop(); Refresh(); };
-        syncT.Tick += (_, _) => { if (drag != null) return; syncT.Stop(); Sync(); Rebuild(); };
-        second.Tick += (_, _) => Tick(); second.Start();
+        Closing += (_, e) => { if (!App.Quitting && !gone) e.Cancel = true; };   // Alt+F4 ne ferme pas le bureau
+        refresh.Tick += (_, _) => RefreshDue();
+        syncT.Tick += (_, _) => { if (drag != null) return; syncT.Stop(); Sync(); Rebuild(); Others(); };
+        second.Tick += (_, _) => With(Tick); second.Start();
         PreviewMouseLeftButtonDown += Down; PreviewMouseMove += Move; PreviewMouseLeftButtonUp += Up; LostMouseCapture += (_, _) => { if (!releasing) CaptureLost(); };
         MouseRightButtonUp += Menu; MouseWheel += Wheel; KeyDown += Key; DragOver += (_, e) => { e.Effects = CanDrop(e) ? DragDropEffects.Link : DragDropEffects.None; e.Handled = true; }; Drop += Dropped;
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += ScreenChanged;
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += PrefChanged;
         Closed += (_, _) => { Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= ScreenChanged; Microsoft.Win32.SystemEvents.UserPreferenceChanged -= PrefChanged; foreach (var w in watchers) w.Dispose(); };
-        ContentRendered += (_, _) => Timing.Mark("bureau visible");
+        if (extra) return;
+        ContentRendered += (_, _) => { Timing.Mark("bureau visible"); Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, UpdateScreens); };   // les autres écrans ne retardent pas le premier
         Watch();
     }
-    void ScreenChanged(object s, EventArgs e) => Dispatcher.BeginInvoke(() => { FitScreen(); Refresh(); });
-    void PrefChanged(object s, Microsoft.Win32.UserPreferenceChangedEventArgs e) => Dispatcher.BeginInvoke(() => { FitScreen(); RefreshSoon(); });
+    void ScreenChanged(object s, EventArgs e) => Dispatcher.BeginInvoke(() => { if (gone) return; With(() => { FitScreen(); Redraw(); }); if (!extra) UpdateScreens(); });
+    void PrefChanged(object s, Microsoft.Win32.UserPreferenceChangedEventArgs e) => Dispatcher.BeginInvoke(() => { if (gone) return; With(FitScreen); Soon(); });
 
     // ---------- Fenêtre ----------
     void Init()
@@ -56,6 +56,7 @@ public partial class Desk : Window
         // Empêche Windows de la prendre pour une appli plein écran (ce qui cacherait la barre des tâches).
         Native.SetProp(hwnd, "NonRudeHWND", 1);
         HwndSource.FromHwnd(hwnd).AddHook(Hook);
+        if (extra) { Redraw(); return; }
         FitScreen(); Sync(); Timing.Mark("fichiers listés"); Wallpaper(); Timing.Mark("fond prêt"); Refresh(); Timing.Mark("icônes posées");
     }
     bool attached;
@@ -64,7 +65,7 @@ public partial class Desk : Window
     {
         if (attached) return false;
         var progman = Native.FindWindow("Progman", null);
-        if (progman != IntPtr.Zero) { Native.SetWindowLongPtr(hwnd, -8, progman); attached = true; FitScreen(); }
+        if (progman != IntPtr.Zero) { Native.SetWindowLongPtr(hwnd, -8, progman); attached = true; With(FitScreen); }
         return true;   // lancé avant l'Explorateur : on se rattache dès qu'il est prêt
     }
     IntPtr Hook(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)
@@ -81,33 +82,41 @@ public partial class Desk : Window
     void FitScreen()
     {
         if (hwnd == IntPtr.Zero) return;
-        var s = WF.Screen.PrimaryScreen; var wa = s.WorkingArea; var b = wa;   // zone hors barre des tâches : on ne peut donc jamais la recouvrir
+        var s = Screen; if (s == null) return; var wa = s.WorkingArea; var b = wa;   // zone hors barre des tâches : on ne peut donc jamais la recouvrir
         if (b == s.Bounds) b.Height--;         // barre masquée automatiquement : laisser son bord accessible
         Native.SetWindowPos(hwnd, 1, b.X, b.Y, b.Width, b.Height, 0x10);
-        double k = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        double k = VisualTreeHelper.GetDpi(this).DpiScaleX; free = Free; zoom = 1;
+        // Bureau libre : les positions sont celles de l'écran principal, donc on montre le même bureau, réduit ou agrandi pour tenir ici.
+        if (extra && Free) zoom = Math.Min(wa.Width / k / Main.Area.Width, wa.Height / k / Main.Area.Height); k *= zoom;
+        if (extra) root.LayoutTransform = zoom == 1 ? Transform.Identity : new ScaleTransform(zoom, zoom);
         LayerOffset = new((wa.X - b.X) / k, (wa.Y - b.Y) / k);
         layer.Margin = new(LayerOffset.X, LayerOffset.Y, 0, 0); layer.HorizontalAlignment = HorizontalAlignment.Left; layer.VerticalAlignment = VerticalAlignment.Top;
-        Organizer.Area = new(wa.Width / k, wa.Height / k); layer.Width = Organizer.Area.Width; layer.Height = Organizer.Area.Height;
+        Organizer.Area = extra && Free ? Main.Area : new(wa.Width / k, wa.Height / k); layer.Width = Organizer.Area.Width; layer.Height = Organizer.Area.Height;
         Look.GlassSize = new(b.Width / k, b.Height / k);
+        if (!extra) Inside();
+    }
+    /// Aucun élément ne reste hors de l'écran principal.
+    void Inside()
+    {
         foreach (var i in Organizer.Roots.Where(i => i.X >= 0))
         {
             var r = Organizer.RectOf(i);
             if (r.X > Organizer.Area.Width - 40 || r.Y > Organizer.Area.Height - 40) { i.X = -1; if (i.IsWidget) i.X = i.Y = 20; }
         }
     }
-    protected override void OnDpiChanged(DpiScale a, DpiScale b) { base.OnDpiChanged(a, b); Dispatcher.BeginInvoke(() => { FitScreen(); Refresh(); }); }
+    protected override void OnDpiChanged(DpiScale a, DpiScale b) { base.OnDpiChanged(a, b); Dispatcher.BeginInvoke(() => { if (!gone) With(() => { FitScreen(); Redraw(); }); }); }
 
     int ticks;
     void Tick()
     {
         foreach (var w in layer.Children.OfType<Widget>()) w.Tick(); panel?.Tick();
         board?.Dock.Tick(); bool z = Asleep; if (slept && !z) Feed.Wake(); slept = z;
-        if (board != null && Cfg.LiveArt && ticks % 9 == 8 && IsVisible && drag == null && !Covered()) board.Rotate();
+        if (board != null && Cfg.LiveArt && ticks % 9 == 8 && IsVisible && drag == null && !Covered() && !Game()) board.Rotate();
         ticks++;
         if (T.WpMode == "Diaporama" && slides.Count > 1 && ticks % Math.Max(5, (int)(T.WpMinutes * 60)) == 0) { slide++; Wallpaper(); Rebuild(); }
         if (video != null)
         {
-            bool pause = !IsVisible || Cfg.PauseVideo && Covered();
+            bool pause = !IsVisible || Cfg.PauseVideo && (Covered() || Game());
             if (pause && video.Tag as string != "p") { video.Pause(); video.Tag = "p"; }
             else if (!pause && video.Tag as string == "p") { video.Play(); video.Tag = null; }
         }
@@ -116,15 +125,16 @@ public partial class Desk : Window
     /// Rien à montrer : widgets et animations se mettent en pause.
     public bool Asleep =>
 #if SELFTEST
+        !gone &&
         Environment.GetEnvironmentVariable("TEST") != "layouts" &&
 #endif
         (!IsVisible || Covered());
     /// PC chargé ou sur batterie : pas d'effets décoratifs.
-    public bool Saving => board?.Lite == true || WF.SystemInformation.PowerStatus.PowerLineStatus == WF.PowerLineStatus.Offline;
+    public bool Saving => board?.Lite == true || Game() || WF.SystemInformation.PowerStatus.PowerLineStatus == WF.PowerLineStatus.Offline;
     bool Covered()
     {
-        var f = Native.GetForegroundWindow(); if (f == hwnd || Native.WindowClass(f) is "Progman" or "WorkerW" or "Shell_TrayWnd") return false;
-        Native.GetWindowRect(f, out var r); var wa = WF.Screen.PrimaryScreen.WorkingArea;
+        var f = Native.GetForegroundWindow(); if (All.Any(d => d.hwnd == f) || Native.WindowClass(f) is "Progman" or "WorkerW" or "Shell_TrayWnd") return false;
+        Native.GetWindowRect(f, out var r); if (Screen is not { } sc) return true; var wa = sc.WorkingArea;
         return r.L <= wa.Left + 2 && r.T <= wa.Top + 2 && r.R >= wa.Right - 2 && r.B >= wa.Bottom - 2;
     }
 
@@ -176,8 +186,6 @@ public partial class Desk : Window
     }
 
     // ---------- Rendu ----------
-    public void RefreshSoon() { refresh.Stop(); refresh.Start(); }
-    public void Refresh() { Wallpaper(); Organizer.Regrid(); Rebuild(); Store.SaveLater(); }
 
     List<string> slides = new(); string slidesDir; int slide;
     string WallPath()
@@ -222,7 +230,7 @@ public partial class Desk : Window
             return;
         }
         StopVideo();
-        var path = WallPath(); double z = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        var path = WallPath(); double z = VisualTreeHelper.GetDpi(this).DpiScaleX * zoom;
         int w = Math.Max(64, (int)(Look.GlassSize.Width * z)), h = Math.Max(64, (int)(Look.GlassSize.Height * z));
         var key = Look.WallpaperKey(T, path + (path == null ? "" : File.GetLastWriteTimeUtc(path).Ticks), w, h);
         if (key == wallKey) return; wallKey = key;
@@ -237,17 +245,19 @@ public partial class Desk : Window
     }
     void StopVideo() { if (video == null) return; wall.Children.Clear(); video.Close(); video = null; videoPath = null; }
 
-    public void Rebuild()
+    public void Rebuild() => With(Build);
+    void Build()
     {
-        if (drag != null) { RefreshSoon(); return; }
+        if (drag != null) { Soon(); return; }
+        if (free != null && free != Free) { if (extra) { FitScreen(); Wallpaper(); } else { free = Free; Inside(); } }
         var sel = Selected.Select(t => t.It.Id).ToHashSet();
-        layer.Children.Clear(); var opened = board?.OpenId; if (board != null && board.GetType() != shape) opened = null; board = null; if (panel != null && panelAt < 1e5) panelAt = panel.Offset; panel = null; wall.Visibility = Visibility.Visible; Air();
+        layer.Children.Clear(); var opened = board?.OpenId; if (board != null && board.GetType() != shape) opened = null; if (board != null) board.Dead = true; board = null; if (panel != null && panelAt < 1e5) panelAt = panel.Offset; panel = null; wall.Visibility = Visibility.Visible; Air(); if (bare) { ClosePopup(); return; }
         if (Board.On) Board.Normalize();
-        foreach (var i in Organizer.Roots.Where(i => i.X < 0 && !i.IsWidget).ToList()) Organizer.Place(i);
+        Main.With(() => { foreach (var i in Organizer.Roots.Where(i => i.X < 0 && !i.IsWidget).ToList()) Organizer.Place(i); });
         if (Board.On && Board.Groups.Count > 0)
         {
             ClosePopup(); wall.Visibility = Visibility.Hidden; board = Board.Create(Organizer.Area.Width - (Cfg.PanelPinned ? WidgetPanel.Wide : 0), Organizer.Area.Height, opened); shape = board.GetType(); layer.Children.Add(board);
-            foreach (var i in Organizer.Roots.Where(i => i.Kind == "note").ToList()) { var w = new Widget(i); w.MoveTo(i.X, i.Y, LayerOffset); layer.Children.Add(w); }
+            foreach (var i in Organizer.Roots.Where(i => i.Kind == "note").ToList()) { var w = new Widget(i); w.MoveTo(Math.Min(i.X, Math.Max(0, Organizer.Area.Width - 80)), Math.Min(i.Y, Math.Max(0, Organizer.Area.Height - 80)), LayerOffset); layer.Children.Add(w); }
             foreach (var t in Tiles().Except(board.Dock.Tiles)) if (sel.Contains(t.It.Id)) t.Selected = true;
             if (panelOpen || Cfg.PanelPinned) ShowPanel(false);
             return;
@@ -262,7 +272,7 @@ public partial class Desk : Window
         foreach (var t in Tiles()) if (sel.Contains(t.It.Id)) t.Selected = true;
         if (open != null) { var g = Store.Find(open.Id); if (g == null || g.IsZone) ClosePopup(); else ShowPopup(g, false); }
     }
-    public void Commit() { Organizer.Rebase(); Rebuild(); Store.SaveLater(); }
+    public void Commit() { Organizer.Rebase(); Rebuild(); Store.SaveLater(); Others(); }
     void Do(Action a) { Store.PushUndo(); a(); Commit(); }
     public void Undo() { if (!Store.Undo()) return; foreach (var i in Cfg.Items) i.Missing = i.IsDisk && !File.Exists(i.Path) && !Directory.Exists(i.Path); Refresh(); App.SettingsRefresh(); }
 
@@ -346,7 +356,16 @@ public partial class Desk : Window
         }
     }
 
-    void Move(object s, MouseEventArgs e) { if (e.LeftButton == MouseButtonState.Pressed) DoMove(e.GetPosition(root)); }
+#if SELFTEST
+    bool faking; int intrus;   // geste simulé en cours : la vraie souris est ignorée
+#endif
+    void Move(object s, MouseEventArgs e)
+    {
+#if SELFTEST
+        if (faking) { if (e.LeftButton == MouseButtonState.Pressed) intrus++; return; }
+#endif
+        if (e.LeftButton == MouseButtonState.Pressed) DoMove(e.GetPosition(root));
+    }
     void DoMove(Point p)
     {
         if (!pressed) return;
@@ -394,7 +413,7 @@ public partial class Desk : Window
             }
             drag.From = open;
         }
-        else { drag.Big = pressNode; drag.Off = (Vector)press - new Vector(pressNode.It.X, pressNode.It.Y); Panel.SetZIndex(pressNode, 50); }
+        else { drag.Big = pressNode; drag.Off = (Vector)press - new Vector(Canvas.GetLeft(pressNode), Canvas.GetTop(pressNode)); Panel.SetZIndex(pressNode, 50); }
         CaptureMouse();
     }
 
@@ -435,7 +454,11 @@ public partial class Desk : Window
         return k;
     }
 
-    void Up(object s, MouseButtonEventArgs e) { if (DoUp(e.GetPosition(root))) e.Handled = true; }
+    void Up(object s, MouseButtonEventArgs e) { 
+#if SELFTEST
+        if (faking) { intrus++; return; }
+#endif
+        if (DoUp(e.GetPosition(root))) e.Handled = true; }
     bool DoUp(Point p)
     {
         if (!pressed) return false;
@@ -444,7 +467,7 @@ public partial class Desk : Window
         if (d?.Row == true)
         {
             Release(); var order = panel?.Drop(true); if (order == null) return true;
-            Store.PushUndo(); for (int x = 0; x < order.Count; x++) order[x].Order = x; Store.SaveLater(); return true;
+            Store.PushUndo(); for (int x = 0; x < order.Count; x++) order[x].Order = x; Store.SaveLater(); Others(); return true;
         }
         if (d == null)
         {
@@ -725,7 +748,7 @@ public partial class Desk : Window
     double panelAt;
     public void RemoveWidget(Item it)
     {
-        Store.PushUndo(); Cfg.Items.Remove(it); if (panel?.Remove(it) == true) Store.SaveLater(); else Commit(); App.SettingsRefresh();
+        Store.PushUndo(); Cfg.Items.Remove(it); if (panel?.Remove(it) == true) { Store.SaveLater(); Others(); } else Commit(); App.SettingsRefresh();
     }
     public void AddWidget(string kind, Point p)
     {
@@ -780,7 +803,9 @@ public partial class Desk : Window
                 M("Coller", "\uE77F", Paste, Clipboard.ContainsFileDropList()));
             var hid = Cfg.Items.Where(i => i.Hidden && !i.Missing).ToList();
             if (hid.Count > 0) Add(Sub($"Éléments masqués ({hid.Count})", "\uE890", hid.Select(i => M(i.Label, null, () => Do(() => { i.Hidden = false; if (i.Parent == null) i.X = -1; }))).ToArray<object>()));
-            Add(M("Annuler la dernière action", "\uE7A7", Undo), new Separator(), M("Paramètres d'affichage Windows", "\uE7F4", () => Process.Start(new ProcessStartInfo("ms-settings:display") { UseShellExecute = true })), M("Quitter BureauPlus", "\uE7E8", App.Quit));
+            Add(M("Annuler la dernière action", "\uE7A7", Undo), new Separator());
+            if (WF.Screen.AllScreens.Length > 1) Add(Sub("Écrans", "\uE7F4", ScreenModes.Select(s => (object)Check(s, Cfg.Screens == s, () => { Do(() => Cfg.Screens = s); Dispatcher.BeginInvoke(UpdateScreens); App.SettingsRefresh(); })).ToArray()));
+            Add(M("Paramètres d'affichage Windows", "\uE7F4", () => Process.Start(new ProcessStartInfo("ms-settings:display") { UseShellExecute = true })), M("Quitter BureauPlus", "\uE7E8", App.Quit));
     }
     static MenuItem SavesMenu()
     {
@@ -791,7 +816,7 @@ public partial class Desk : Window
     public void SetLayout(string l) { if (Cfg.Layout == l) return; try { Saves.Save(Saves.Auto); } catch (IOException) { } Do(() => { Board.Setup(l); }); FadeIn(); App.SettingsRefresh(); }
     void FadeIn() => root.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(320)));
     /// Après le chargement d'un bureau sauvegardé.
-    public void Loaded_() { ClosePopup(); board = null; ClearSel(); foreach (var i in Cfg.Items) if (i.X > Organizer.Area.Width - 40 || i.Y > Organizer.Area.Height - 40) i.X = i.Y = i.IsWidget ? 20 : -1; Sync(); Organizer.Rebase(); Refresh(); FadeIn(); }
+    public void Loaded_() { ClosePopup(); if (board != null) board.Dead = true; board = null; ClearSel(); foreach (var i in Cfg.Items) if (i.X > Organizer.Area.Width - 40 || i.Y > Organizer.Area.Height - 40) i.X = i.Y = i.IsWidget ? 20 : -1; Sync(); Organizer.Rebase(); Refresh(); FadeIn(); }
     public void Thumbnail(string file)
     {
         UpdateLayout(); int w = 480, h = Math.Max(1, (int)(480 * root.ActualHeight / root.ActualWidth));

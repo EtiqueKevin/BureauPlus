@@ -11,8 +11,9 @@ public partial class Desk
         try
         {
             Cfg.Version = 2; await Wait(1500); if (which == "logique") { await Logic(T_); T_("terminé", true); App.Quit(); return; }
+            if (which == "Écrans") { await Screens_(T_); T_("terminé", true); App.Quit(); return; }
             Cfg.Pins = Cfg.Items.Where(i => i.Kind == "file" && !i.Missing && !i.Hidden).Take(8).Select(i => i.Id).ToList(); SetLayout(which); await Wait(3000);
-            T_("affichage " + board?.GetType().Name, board != null && board == Board.Current); Shot("1-repos");
+            T_("affichage " + board?.GetType().Name, board != null && !board.Dead); Shot("1-repos");
             if (Environment.GetEnvironmentVariable("PERF") == "1") { await Fluid(log); T_("terminé", true); App.Quit(); return; }
             var files = Cfg.Items.Where(i => i.Kind == "file" && !i.Hidden && !i.Missing).ToList();
             var seen = new HashSet<string>(); foreach (var g in Board.Groups) { Go(g); await Wait(900); foreach (var t in board.Tiles()) seen.Add(t.It.Id); }
@@ -59,6 +60,28 @@ public partial class Desk
         }
         catch (Exception e) { log.Add("ECHEC " + e); File.WriteAllLines(file, log); }
         App.Quit();
+    }
+    async System.Threading.Tasks.Task Screens_(Action<string, bool> T_)
+    {
+        var dir = Store.Dir; int nb = WF.Screen.AllScreens.Length; var p = System.Diagnostics.Process.GetCurrentProcess(); long Mem() { p.Refresh(); return p.PrivateMemorySize64 >> 20; }
+        void Pic(Desk d, string n) { d.UpdateLayout(); var r = new RenderTargetBitmap((int)d.ActualWidth, (int)d.ActualHeight, 96, 96, PixelFormats.Pbgra32); r.Render(d.root); var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(r)); using var f = File.Create(Path.Combine(dir, n + ".png")); e.Save(f); }
+        T_($"{nb} écrans, réglage de départ : un seul bureau", All.Count == 1 && Cfg.Screens == ScreenModes[0]); SetLayout("Sections"); await Wait(3500); long m1 = Mem();
+        Cfg.Screens = ScreenModes[1]; RefreshSoon(); await Wait(5000); T_($"tous les écrans : {All.Count} bureaux, mémoire {m1} -> {Mem()} Mo", All.Count == nb); if (nb < 2) return;
+        var x = All[1]; var wa = x.Screen.WorkingArea; Native.GetWindowRect(x.hwnd, out var r); T_($"bien placé sur l'autre écran ({r.L},{r.T} {r.R - r.L}x{r.B - r.T}, attendu {wa})", r.L == wa.Left && r.T == wa.Top && Math.Abs(r.R - wa.Right) <= 1 && Math.Abs(r.B - wa.Bottom) <= 1);
+        T_($"taille propre ({Organizer.Area} et {x.Area})", I == this && x.board != null && x.Area.Width > 100 && Math.Abs(x.board.ActualWidth - x.Area.Width) < 2 && Math.Abs(x.root.ActualHeight - x.Area.Height) < 2); Pic(this, "e1-principal"); Pic(x, "e2-autre");
+        I = x; x.TogglePanel(); await Wait(600); T_("panneau indépendant", x.panelOpen && !panelOpen); x.TogglePanel(); await Wait(400);
+        var gs = Board.Groups; var g1 = gs[1]; var n1 = Find<GroupNode>(x.board).First(n => n.It == g1); x.board.Click(n1, new(200, 200)); await Wait(1500); T_("groupe ouvert indépendant", x.board.OpenId == g1.Id && board.OpenId != g1.Id);
+        x.ShiftSection(g1, -1); await Wait(1800); T_("modifier sur l'un met l'autre à jour", Board.Groups[0] == g1 && Find<GroupNode>(board).First(n => n.It != null && n is not Stage).It == g1 && All.All(d => !d.refresh.IsEnabled)); x.Undo(); await Wait(1800); T_("annuler depuis l'autre écran", Board.Groups[1].Id == g1.Id);
+        if (!Has("volume")) { x.AddWidget("volume", new(50, 50)); await Wait(1200); } T_("widget ajouté partout", PanelItems.Any(i => i.Kind == "volume") && x.panelOpen);
+        var pos = string.Join(";", Cfg.Items.Select(i => $"{i.Id}{i.X:n0},{i.Y:n0}")); I = this; SetLayout("Libre"); await Wait(3000); var before = string.Join(";", Cfg.Items.Select(i => $"{i.Id}{i.X:n0},{i.Y:n0}"));
+        T_($"bureau libre : même surface, échelle {x.zoom:n2}", x.Area == Area && x.board == null && x.layer.Children.Count == layer.Children.Count && x.root.ActualWidth * x.zoom - x.ActualWidth is < 2 and > -2); Pic(x, "e3-libre");
+        var t = x.Tiles().FirstOrDefault(q => q.IsVisible); if (t != null) { var at = x.Center(t.Art); I = x; x.DoDown(x.root.InputHitTest(at) as DependencyObject, at, 1); T_("clic juste malgré l'échelle", x.pressNode == t); x.DoUp(new(at.X, at.Y)); x.Cancel(); await Wait(300); }
+        I = this; x.Redraw(); await Wait(300); T_("positions inchangées", before == string.Join(";", Cfg.Items.Select(i => $"{i.Id}{i.X:n0},{i.Y:n0}")));
+        SetLayout("Carrousel"); await Wait(3000); T_("carrousel sur les deux", All.All(d => d.board is CarouselView)); Pic(x, "e4-carrousel");
+        Cfg.Screens = ScreenModes[2]; RefreshSoon(); await Wait(1500); T_("fond seul", All.Count == nb && x.board == null && x.layer.Children.Count == 0 && x.wall.IsVisible && x.wall.Children.Count > 0 && board != null); Pic(x, "e5-fond");
+        ToggleAll(); await Wait(200); bool hid = All.All(d => !d.IsVisible); ToggleAll(); await Wait(600); T_("masquer et afficher les deux", hid && All.All(d => d.IsVisible));
+        long m2 = 0; var wr = new List<WeakReference>(); void Keep() => wr.Add(new(All[1])); for (int k = 0; k < 4; k++) { Cfg.Screens = ScreenModes[1]; RefreshSoon(); await Wait(2500); Keep(); Cfg.Screens = ScreenModes[0]; RefreshSoon(); await Wait(2500); if (k == 1) { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); m2 = Mem(); } }
+        T_("retour à un seul écran", All.Count == 1 && I == this && board != null && x.gone); x = null; await Wait(2000); GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); T_($"bureaux fermés libérés ({wr.Count(w => w.IsAlive)} retenu(s) sur {wr.Count}), mémoire {m2} puis {Mem()} Mo", wr.Take(3).All(w => !w.IsAlive));
     }
     void Go(Item g)
     {
@@ -116,6 +139,14 @@ public partial class Desk
             var mu = Find<Button>(board.Dock).First(b => b.ToolTip as string == "Suivant"); var tr = md.Track; bool Seen() => mu.IsVisible && md.Track == tr && md.Art != null; T_("lecteur affiché", Seen());
             md.Cut = true; bool kept = true; for (int i = 0; i < 30; i++) { md.Refresh(); await Wait(100); kept &= Seen(); } T_("coupure de 3 s entre deux morceaux : rien ne disparaît", kept);
             md.Cut = false; md.Refresh(); await Wait(600); T_("reprise", Seen()); md.Cut = true; md.Refresh(); await Wait(7500); T_("musique vraiment fermée : le lecteur se retire", !mu.IsVisible && md.Track == null); md.Cut = false; md.Refresh(); await Wait(1200); T_("musique rouverte : il revient", Seen());
+        }
+        if (md.Track != null)
+        {
+            byte[] Png(Color c) { var v = new DrawingVisual(); using (var d = v.RenderOpen()) d.DrawRectangle(Look.B(c), null, new(0, 0, 32, 32)); var b = new RenderTargetBitmap(32, 32, 96, 96, PixelFormats.Pbgra32); b.Render(v); var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(b)); var ms = new MemoryStream(); e.Save(ms); return ms.ToArray(); }
+            Color Seen() { var px = new byte[4]; new FormatConvertedBitmap(md.Art, PixelFormats.Bgra32, null, 0).CopyPixels(new Int32Rect(5, 5, 1, 1), px, 4, 0); return Color.FromRgb(px[2], px[1], px[0]); } var kf = typeof(MediaFeed).GetField("key", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var A = Png(Colors.Red); var B = Png(Colors.Blue); md.Cover = () => A; kf.SetValue(md, "x"); md.Refresh(); await Wait(900); bool red = md.Art != null && Seen() == Colors.Red;
+            kf.SetValue(md, "y"); md.Refresh(); await Wait(900); bool still = Seen() == Colors.Red; md.Cover = () => null; await Wait(700); bool kept = md.Art != null; md.Cover = () => B; await Wait(1100); T_($"pochette en retard sur le titre ({red}, {still}, {kept}, {Seen()})", red && still && kept && Seen() == Colors.Blue);
+            md.Cover = null; kf.SetValue(md, "z"); md.Refresh(); await Wait(900);
         }
         foreach (var (n, f) in new (string, Feed)[] { ("Epic", Feeds.Epic), ("promos", Feeds.Deals), ("joueurs", Feeds.Players), ("volume", Feeds.Volume) }) try { await L(f); T_(n + " : " + (f switch { EpicFeed e => string.Join(", ", e.Items.Select(g => g.Title + (g.Now ? "" : " (bientôt)"))), DealsFeed d => d.Items.Count + " offres", PlayersFeed p => p.Items.Count + " jeux", VolumeFeed v => $"{v.Level:p0}, {string.Join(", ", v.Apps.Select(a => a.Name))}", _ => "" }), f switch { EpicFeed e => e.Ready, DealsFeed d => d.Items.Count > 0, PlayersFeed p => p.Items.Count > 0, _ => true }); } catch (Exception e) { T_(n + " " + e, false); }
         double v0 = Feeds.Volume.Level; Feeds.Volume.Set(null, v0); await Wait(300); await L(Feeds.Volume); T_("volume réglable sans erreur", Math.Abs(Feeds.Volume.Level - v0) < .02);

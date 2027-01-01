@@ -5,14 +5,16 @@ public partial class SettingsWindow
 {
     void Layout_()
     {
-        void Arr(string s) { Store.PushUndo(); Organizer.Arrange(s); Desk.I.Commit(); }
+        void Arr(string s) { Store.PushUndo(); Organizer.Arrange(s); Desk.Main.Commit(); }
         var pick = new WrapPanel { Margin = new(0, 6, 0, 6) };
         foreach (var (id, name, _) in Board.Layouts)
         {
             bool on = Cfg.Layout == id; var b = new Button { Width = 190, Height = 128, Margin = new(0, 0, 10, 10), Padding = new(8), BorderThickness = new(on ? 2 : 1), BorderBrush = Look.B(on ? "#5B7CFA" : "#30FFFFFF"), Background = Look.B(on ? "#305B7CFA" : "#14FFFFFF"), Content = new StackPanel { Children = { Sketch(id), new TextBlock { Text = name, HorizontalAlignment = HorizontalAlignment.Center, Margin = new(0, 8, 0, 0), FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal } } } };
-            System.Windows.Automation.AutomationProperties.SetName(b, name); b.Click += (_, _) => Desk.I.SetLayout(id); pick.Children.Add(b);
+            System.Windows.Automation.AutomationProperties.SetName(b, name); b.Click += (_, _) => Desk.Main.SetLayout(id); pick.Children.Add(b);
         }
-        Add(pick);
+        Add(pick, UI.H("Écrans"), UI.Choice("Afficher BureauPlus sur", Cfg.Screens, v => Set(() => Cfg.Screens = v, true), Desk.ScreenModes));
+        if (WF.Screen.AllScreens.Length < 2) Add(UI.Note("Un seul écran est branché pour l'instant : le réglage s'appliquera dès qu'il y en aura un autre."));
+        else if (Cfg.Screens == Desk.ScreenModes[1]) Add(UI.Note("Chaque écran a son propre groupe ouvert et son propre panneau de widgets ; les icônes, le thème et la barre sont les mêmes partout. Consomme plus de mémoire."));
         if (Board.On)
         {
             Add(UI.Note("Clic sur un groupe pour l'ouvrir, sur une icône pour la lancer. Les flèches du clavier passent d'un groupe à l'autre, la molette aussi selon l'affichage. Clic droit sur un groupe : le déplacer, le renommer ou changer son image."), UI.H("Présentation"));
@@ -27,11 +29,11 @@ public partial class SettingsWindow
             foreach (var g in gs)
             {
                 Button B(string t, Action a, bool on) { var b = UI.Btn(t, () => Act(a)); b.IsEnabled = on; return b; }
-                Add(UI.Row($"{g.Label} ({Store.Children(g).Count()})", UI.Bar(B("◀", () => Desk.I.ShiftSection(g, -1), g != gs[0]), B("▶", () => Desk.I.ShiftSection(g, 1), g != gs[^1]), B("Retirer", () => Desk.I.RemoveSection(g), Desk.CanRemove(g)))));
+                Add(UI.Row($"{g.Label} ({Store.Children(g).Count()})", UI.Bar(B("◀", () => Desk.Main.ShiftSection(g, -1), g != gs[0]), B("▶", () => Desk.Main.ShiftSection(g, 1), g != gs[^1]), B("Retirer", () => Desk.Main.RemoveSection(g), Desk.CanRemove(g)))));
             }
-            if (gs.Count < Board.Max) Add(UI.Bar(UI.Btn("Nouveau groupe…", () => Act(Desk.I.NewSection))));
+            if (gs.Count < Board.Max) Add(UI.Bar(UI.Btn("Nouveau groupe…", () => Act(Desk.Main.NewSection))));
         }
-        else Add(UI.H("Rangement"), UI.Choice("Sens du rangement", Cfg.Direction, v => { Store.PushUndo(); Cfg.Direction = v; Organizer.Arrange(); Desk.I.Commit(); }, "Colonnes à gauche", "Colonnes à droite", "Lignes en haut", "Dock en bas", "Au centre"),
+        else Add(UI.H("Rangement"), UI.Choice("Sens du rangement", Cfg.Direction, v => { Store.PushUndo(); Cfg.Direction = v; Organizer.Arrange(); Desk.Main.Commit(); }, "Colonnes à gauche", "Colonnes à droite", "Lignes en haut", "Dock en bas", "Au centre"),
             UI.Bar(UI.Btn("Ranger par nom", () => Arr("Nom")), UI.Btn("Par type", () => Arr("Type")), UI.Btn("Par date", () => Arr("Date"))), UI.Toggle("Aligner sur la grille", Cfg.Snap, v => Set(() => Cfg.Snap = v)), UI.Toggle("Ouvrir en un seul clic", Cfg.SingleClick, v => Set(() => Cfg.SingleClick = v)));
         Add(UI.Toggle("Verrouiller la disposition", Cfg.Locked, v => Set(() => Cfg.Locked = v)),
             UI.H("Démarrage"), UI.Toggle("Lancer BureauPlus avec Windows", AutoStart.Enabled, v => { var er = AutoStart.Set(v); if (er != null) { MessageBox.Show(er, "Lancement avec Windows"); Dispatcher.BeginInvoke(Reload); } }), UI.H("Raccourcis"),
@@ -67,8 +69,8 @@ public partial class SettingsWindow
     void WidgetsPage()
     {
         Add(UI.Note(Board.On ? "Les widgets s'ouvrent avec le bouton de la barre, ou restent affichés à droite. Les notes se posent directement sur le bureau." : "En affichage « Libre », les widgets se posent où tu veux sur le bureau."));
-        var w = new WrapPanel { Margin = new(0, 4, 0, 4) }; foreach (var k in Cards.Kinds) { var ad = UI.Btn((Desk.Has(k.kind) ? "✓ " : "+ ") + k.name, () => { Desk.I.AddWidget(k.kind, new(80, 80)); Reload(); }); ad.IsEnabled = !Desk.Has(k.kind); if (!ad.IsEnabled) ad.Opacity = .45; w.Children.Add(ad); } Add(w, UI.Toggle("Garder le panneau affiché à droite", Cfg.PanelPinned, v => Set(() => Cfg.PanelPinned = v)));
-        var have = Organizer.Roots.Where(i => i.IsWidget).ToList(); if (have.Count > 0) Add(UI.H("Tes widgets")); foreach (var i in have) Add(UI.Row(Cards.NameOf(i.Kind), UI.Bar(UI.Btn("Personnaliser…", () => Dialogs.Customize(i)), UI.Btn("Supprimer", () => { Store.PushUndo(); Cfg.Items.Remove(Store.Find(i.Id)); Desk.I.Commit(); Reload(); }))));
+        var w = new WrapPanel { Margin = new(0, 4, 0, 4) }; foreach (var k in Cards.Kinds) { var ad = UI.Btn((Desk.Has(k.kind) ? "✓ " : "+ ") + k.name, () => { Desk.Main.AddWidget(k.kind, new(80, 80)); Reload(); }); ad.IsEnabled = !Desk.Has(k.kind); if (!ad.IsEnabled) ad.Opacity = .45; w.Children.Add(ad); } Add(w, UI.Toggle("Garder le panneau affiché à droite", Cfg.PanelPinned, v => Set(() => Cfg.PanelPinned = v)));
+        var have = Organizer.Roots.Where(i => i.IsWidget).ToList(); if (have.Count > 0) Add(UI.H("Tes widgets")); foreach (var i in have) Add(UI.Row(Cards.NameOf(i.Kind), UI.Bar(UI.Btn("Personnaliser…", () => Dialogs.Customize(i)), UI.Btn("Supprimer", () => { Store.PushUndo(); Cfg.Items.Remove(Store.Find(i.Id)); Desk.Main.Commit(); Reload(); }))));
 
         Add(UI.H("Connexions"), UI.Note("Tout reste sur ce PC. Jeton et liens privés sont chiffrés par Windows pour ton compte et ne sont jamais copiés dans les bureaux sauvegardés."));
         var status = UI.Note(""); TextBox Box(string v, string name) { var t = new TextBox { Text = v ?? "", Width = 270 }; System.Windows.Automation.AutomationProperties.SetName(t, name); return t; } PasswordBox Hidden(string name) { var t = new PasswordBox { Width = 270 }; System.Windows.Automation.AutomationProperties.SetName(t, name); return t; }

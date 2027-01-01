@@ -111,6 +111,7 @@ public class Config
     public List<Item> Items { get; set; } = new();
     public bool Snap { get; set; } = true;
     public bool Locked { get; set; }
+    public string Screens { get; set; } = "Écran principal";   // voir Desk.ScreenModes
     public bool SingleClick { get; set; }
     public bool PauseVideo { get; set; } = true;
     public string Direction { get; set; } = "Colonnes à gauche";
