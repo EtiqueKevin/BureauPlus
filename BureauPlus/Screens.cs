@@ -53,6 +53,29 @@ public partial class Desk
     /// Renvoie faux si le bureau principal était déjà rattaché à l'Explorateur.
     public static bool AttachAll() { bool ok = Main.Attach(); foreach (var d in All) if (d != Main) d.Attach(); return ok; }
 
+    // ---------- Fluidité après un changement d'écran ----------
+    static int guard;
+    /// Basculer le HDR peut laisser WPF recréer l'accès aux cartes graphiques à chaque image, sans fin (environ 10 images/s). Si c'est le cas, seule une relance en sort à coup sûr.
+    async void Guard()
+    {
+        int id = ++guard, slow = 0; await System.Threading.Tasks.Task.Delay(2500);
+        while (id == guard && !App.Quitting)
+        {
+            if (Asleep || Game() || drag != null || App.Busy) { slow = 0; await System.Threading.Tasks.Task.Delay(3000); continue; }   // rien à voir, ou mauvais moment : on attend
+            if (await Rate() >= 25) return;
+            if (++slow == 3) { App.Recover(); return; }
+            await System.Threading.Tasks.Task.Delay(500);
+        }
+    }
+    /// Images par seconde réellement produites, mesurées sur un point invisible.
+    async System.Threading.Tasks.Task<double> Rate()
+    {
+        var dot = new Rectangle { Width = 1, Height = 1, Fill = new SolidColorBrush(Color.FromArgb(2, 0, 0, 0)), IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top }; root.Children.Add(dot);
+        int n = 0; TimeSpan last = default; var sw = System.Diagnostics.Stopwatch.StartNew(); EventHandler tick = (_, e) => { var t = ((RenderingEventArgs)e).RenderingTime; if (t != last) { last = t; n++; } };
+        dot.BeginAnimation(OpacityProperty, new DoubleAnimation(1, .2, TimeSpan.FromMilliseconds(200)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever }); CompositionTarget.Rendering += tick;
+        await System.Threading.Tasks.Task.Delay(600); CompositionTarget.Rendering -= tick; root.Children.Remove(dot); return n / sw.Elapsed.TotalSeconds;
+    }
+
     // ---------- Pauses ----------
     public static bool AllAsleep => All.All(d => d.Asleep);
     public static Desk Of(DependencyObject e) => GetWindow(e) as Desk ?? Main;

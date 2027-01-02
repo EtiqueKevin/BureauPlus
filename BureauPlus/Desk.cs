@@ -43,7 +43,16 @@ public partial class Desk : Window
         ContentRendered += (_, _) => { Timing.Mark("bureau visible"); Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, UpdateScreens); };   // les autres écrans ne retardent pas le premier
         Watch();
     }
-    void ScreenChanged(object s, EventArgs e) => Dispatcher.BeginInvoke(() => { if (gone) return; With(() => { FitScreen(); Redraw(); }); if (!extra) UpdateScreens(); });
+    void ScreenChanged(object s, EventArgs e) => Dispatcher.BeginInvoke(() =>
+    {
+        if (gone) return; var was = place; With(FitScreen); bool same = place == was;   // HDR, fréquence, couleurs : rien à redessiner si la place est la même
+#if SELFTEST
+        if (Environment.GetEnvironmentVariable("OLD") == "1") same = false;
+#endif
+        if (!same) With(Redraw); if (!extra) { UpdateScreens(); Guard(); }
+    });
+    /// Place occupée au dernier ajustement : écran, zone utile, échelle, et taille du bureau principal dont dépendent les copies.
+    (System.Drawing.Rectangle bounds, System.Drawing.Rectangle work, double dpi, Size main) place;
     void PrefChanged(object s, Microsoft.Win32.UserPreferenceChangedEventArgs e) => Dispatcher.BeginInvoke(() => { if (gone) return; With(FitScreen); Soon(); });
 
     // ---------- Fenêtre ----------
@@ -92,7 +101,7 @@ public partial class Desk : Window
         LayerOffset = new((wa.X - b.X) / k, (wa.Y - b.Y) / k);
         layer.Margin = new(LayerOffset.X, LayerOffset.Y, 0, 0); layer.HorizontalAlignment = HorizontalAlignment.Left; layer.VerticalAlignment = VerticalAlignment.Top;
         Organizer.Area = extra && Free ? Main.Area : new(wa.Width / k, wa.Height / k); layer.Width = Organizer.Area.Width; layer.Height = Organizer.Area.Height;
-        Look.GlassSize = new(b.Width / k, b.Height / k);
+        place = (s.Bounds, wa, VisualTreeHelper.GetDpi(this).DpiScaleX, extra && Free ? Main.Area : default); Look.GlassSize = new(b.Width / k, b.Height / k);
         if (!extra) Inside();
     }
     /// Aucun élément ne reste hors de l'écran principal.

@@ -50,7 +50,7 @@ public class App : Application
         tray.DoubleClick += (_, _) => OpenSettings(0);
         new Thread(() => { while (true) { show.WaitOne(); Dispatcher.BeginInvoke(() => OpenSettings(0)); } }) { IsBackground = true }.Start();
 #if SELFTEST
-        var tf = Path.Combine(Store.Dir, "selftest.txt"); if (Environment.GetEnvironmentVariable("TEST") == "perf") d.RunPerf(tf); else if (Desk.Demo) d.RunDemo(tf); else if (Environment.GetEnvironmentVariable("TEST") == "layouts") d.RunLayoutsTest(tf); else if (Environment.GetEnvironmentVariable("TEST") == "sections") d.RunSectionsTest(tf); else d.RunSelfTest(tf); return;
+        var tf = Path.Combine(Store.Dir, "selftest.txt"); if (Environment.GetEnvironmentVariable("TEST") == "perf") d.RunPerf(tf); else if (Desk.Demo) d.RunDemo(tf); else if (Environment.GetEnvironmentVariable("TEST") == "hdr") d.RunHdr(tf); else if (Environment.GetEnvironmentVariable("TEST") == "layouts") d.RunLayoutsTest(tf); else if (Environment.GetEnvironmentVariable("TEST") == "sections") d.RunSectionsTest(tf); else d.RunSelfTest(tf); return;
 #else
         if (first || args.Contains("--reglages")) OpenSettings(0);
         if (first) Store.Cfg.Version = 2; else d.Upgrade();
@@ -68,6 +68,18 @@ public class App : Application
     public static void Notify(string title, string text) { System.Media.SystemSounds.Exclamation.Play(); tray?.ShowBalloonTip(8000, title, text, WF.ToolTipIcon.Info); }
     public static void SettingsRefresh() => settings?.Reload();
     static void Relaunch() { Store.SaveNow(); Process.Start(new ProcessStartInfo(Environment.ProcessPath, "--relance") { UseShellExecute = false }); End(); }
+    /// Réglages ouverts : ne pas relancer sous les yeux de la personne.
+    public static bool Busy => settings != null;
+    public static void Recover()
+    {
+#if SELFTEST
+        Recovered++; if (Environment.GetEnvironmentVariable("RELANCE") != "1") return;
+#endif
+        Relaunch();
+    }
+#if SELFTEST
+    public static int Recovered;
+#endif
     public static void Quit() { Store.SaveNow(); End(); }
     static void End() { Quitting = true; if (tray != null) tray.Visible = false; Current.Shutdown(); }
 
